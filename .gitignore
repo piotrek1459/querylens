@@ -10,4 +10,5 @@ artifacts/*.png
 !artifacts/querylens-desktop.png
 !artifacts/querylens-mobile.png
 !artifacts/evaluation-recorded.json
+!artifacts/evaluation-ollama.json
 artifacts/*.log

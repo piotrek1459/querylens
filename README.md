@@ -23,7 +23,7 @@ The default **Recorded examples** mode replays curated SQL plans for the listed 
 
 ## Use a real AI model
 
-Install [Ollama](https://ollama.com/) separately, start its service, and download a model that fits your machine. The default is configurable; its performance has not been measured in this project.
+Install [Ollama](https://ollama.com/) separately, start its service, and download a model that fits your machine. The default is configurable. See the [live baseline analysis](docs/OLLAMA_BASELINE.md) for measured results with `qwen2.5-coder:7b`.
 
 ```sh
 ollama pull qwen2.5-coder:7b
@@ -60,7 +60,7 @@ python3 -m querylens.evaluate --mode ollama --output artifacts/evaluation-ollama
 
 Application tests run without Ollama. They exercise independently hand-calculated SQL results, historical prices, average-order calculations, restricted operations, bounded execution, malformed model responses, and real local HTTP requests.
 
-The completed local validation passed **79 tests**, **11 recorded benchmark cases**, and the Chrome browser checks. See [validation evidence and limits](docs/VALIDATION.md). Live inference has not been run in this environment.
+The completed local validation passed **79 tests**, **11 recorded benchmark cases**, and the Chrome browser checks. The initial live Ollama run passed **10 of 11 holdout cases**, including **7 of 8 analytics answers**. See [validation evidence and limits](docs/VALIDATION.md) and the [original live report](artifacts/evaluation-ollama.json).
 
 The evaluator compares executed rows with frozen expectations in `data/benchmark.json`, independently computed using Python aggregation. It checks dataset identity first and rejects truncated results. There are 11 example cases and 11 separate paraphrase cases. Recorded mode defaults to `--suite examples`; Ollama defaults to `--suite holdout`. Results include execution rate, result accuracy, refusal behavior, and latency. A failing case makes the command exit nonzero.
 
