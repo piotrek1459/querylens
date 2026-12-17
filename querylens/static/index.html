@@ -6,8 +6,10 @@
     <meta name="color-scheme" content="light">
     <meta name="description" content="QueryLens is a local AI analytics demo: ask a question, inspect the SQL, and explore the results.">
     <title>QueryLens · Analytics workspace</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236950e5'/%3E%3Cpath d='M7 23V13M15 23V7M23 23V16' stroke='white' stroke-width='3'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="/app.css">
     <script src="/app.js" defer></script>
+    <script src="/reports.js" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to workspace</a>
@@ -20,17 +22,18 @@
       <div class="nav-label">WORKSPACE</div>
       <nav class="navigation">
         <button class="nav-item active" id="workspace-nav" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Analytics workspace</button>
-        <button class="nav-item" id="schema-nav" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Data dictionary<span class="nav-count">4</span></button>
-        <button class="nav-item" id="guide-nav" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Demo guide</button>
+        <button class="nav-item" id="schema-nav" aria-label="Data dictionary" title="Data dictionary" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Data dictionary<span class="nav-count">4</span></button>
+        <button class="nav-item" id="reports-nav" type="button" aria-label="Model results" title="Model results"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M6 16v-5M12 16V4M18 16V8"/></svg>Model results</button>
+        <button class="nav-item" id="guide-nav" aria-label="Demo guide" title="Demo guide" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Demo guide</button>
       </nav>
-      <div class="sidebar-samples"><div class="nav-label">START WITH A QUESTION</div><div id="sidebar-examples" class="sample-list"><span class="sidebar-placeholder">Loading example questions…</span></div></div>
-      <div class="sidebar-footer"><span class="footer-icon" aria-hidden="true">⌘</span><div><strong>Built to be inspectable</strong><span>Every answer comes with its SQL.</span></div></div>
+      <div class="sidebar-samples"><div class="nav-label">QUICK QUERIES</div><div id="sidebar-examples" class="sample-list"><span class="sidebar-placeholder">Loading example questions…</span></div></div>
+      <div class="sidebar-footer"><span class="footer-icon" aria-hidden="true">⌘</span><div><strong>Run a question</strong><span>⌘ or Ctrl + Enter</span></div></div>
     </aside>
 
     <main id="main" class="main" tabindex="-1">
-      <header class="topbar"><div class="breadcrumbs">Workspace <span>/</span> <strong>Overview</strong></div><span class="local-label"><span aria-hidden="true"></span>Local coursework demo</span></header>
+      <header class="topbar"><div class="breadcrumbs">Northstar Shop <span>/</span> <strong>Analytics</strong></div><span class="local-label"><span aria-hidden="true"></span>Synthetic shop data</span></header>
       <div class="content">
-        <section class="page-heading" aria-labelledby="page-title"><div><div class="eyebrow">ANALYTICS WORKSPACE</div><h1 id="page-title">Your data, in plain English.</h1><p>Ask a question. Inspect the query. Explore the answer.</p></div><div class="dataset-period"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 11h18"/></svg><span id="dataset-period">January – June 2025</span></div></section>
+        <section class="page-heading" aria-labelledby="page-title"><h1 id="page-title">Sales overview</h1><div class="dataset-period"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 11h18"/></svg><span id="dataset-period">January – June 2025</span></div></section>
 
         <section class="metrics" aria-label="Dataset overview">
           <article class="metric-card"><div class="metric-title"><span>Completed revenue</span><span class="metric-icon purple" aria-hidden="true">zł</span></div><strong class="metric-value" id="revenue-value">—</strong><div class="metric-caption">Completed orders only <span class="metric-dot" aria-hidden="true">·</span> PLN</div></article>
@@ -39,28 +42,70 @@
         </section>
 
         <section class="question-card" aria-labelledby="question-title">
-          <div class="question-heading"><div><span class="spark" aria-hidden="true">✦</span><h2 id="question-title">What would you like to know?</h2></div><div class="mode-control"><label class="visually-hidden" for="mode">Answer mode</label><select id="mode"><option value="recorded">Recorded examples</option><option value="ollama">Live AI · Ollama</option></select><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></div></div>
-          <form id="question-form"><label class="visually-hidden" for="question">Your analytics question</label><textarea id="question" name="question" rows="2" maxlength="1000" required placeholder="For example: Show monthly revenue for completed orders.">Show monthly revenue for completed orders.</textarea><div class="composer-bottom"><p id="mode-disclosure"><span class="mode-dot" aria-hidden="true"></span>Recorded examples · no model inference</p><button class="primary-button" type="submit" id="ask-button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2 2.2 5.8L18 10l-5.8 2.2L10 18l-2.2-5.8L2 10l5.8-2.2Z"/></svg><span>Ask QueryLens</span></button></div></form>
-          <div class="quick-questions"><span>Try asking</span><div id="quick-examples"></div></div>
+          <div class="question-heading"><div><span class="spark" aria-hidden="true">✦</span><h2 id="question-title">Ask about the shop</h2></div><div class="mode-control"><label class="visually-hidden" for="mode">Answer mode</label><select id="mode"><option value="recorded">Recorded examples</option><option value="ollama">Live AI · Ollama</option></select><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></div></div>
+          <form id="question-form"><label class="visually-hidden" for="question">Your analytics question</label><textarea id="question" name="question" rows="1" maxlength="1000" required placeholder="For example: Show monthly revenue for completed orders.">Show monthly revenue for completed orders.</textarea><div class="composer-bottom"><p id="mode-disclosure" role="status"><span class="mode-dot" aria-hidden="true"></span>Recorded examples · no model inference</p><button class="primary-button" type="submit" id="ask-button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2 2.2 5.8L18 10l-5.8 2.2L10 18l-2.2-5.8L2 10l5.8-2.2Z"/></svg><span>Ask QueryLens</span></button></div></form>
+          <div class="quick-questions">
+            <div id="quick-examples"></div>
+            <button type="button" id="browse-examples" class="text-button">All questions</button>
+          </div>
         </section>
 
-        <div class="trust-strip" aria-label="Query execution limits"><span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m8 1 5 2v4c0 3-5 6-5 6S3 10 3 7V3ZM5.5 7l1.5 1.5L10.5 5"/></svg>Read-only database</span><span>100-row result limit</span><span>750 ms execution budget</span><span class="synthetic-label">Synthetic data, real SQL</span></div>
+        <div class="trust-strip" aria-label="Query execution limits"><span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m8 1 5 2v4c0 3-5 6-5 6S3 10 3 7V3ZM5.5 7l1.5 1.5L10.5 5"/></svg>Read-only database</span><span>100-row result limit</span><span>750 ms SQL budget</span><span class="synthetic-label">SQLite</span></div>
 
-        <section class="answer-card" aria-labelledby="answer-title" aria-busy="false" id="answer-card">
-          <div class="answer-heading"><div class="answer-heading-left"><div class="answer-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20h16M7 16v-5M12 16V5M17 16V8"/></svg></div><div><h2 id="answer-title">Query results</h2><p id="answer-subtitle">The answer, with the working shown.</p></div></div><span class="result-status" id="result-status">Ready to explore</span></div>
+        <section class="answer-card" aria-labelledby="answer-title" aria-busy="false" id="answer-card" tabindex="-1">
+          <div class="answer-heading"><div class="answer-heading-left"><div class="answer-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20h16M7 16v-5M12 16V5M17 16V8"/></svg></div><div><h2 id="answer-title">Query results</h2><p id="answer-subtitle" role="status">Choose a question to begin.</p></div></div><span class="result-status" id="result-status">Ready to explore</span></div>
           <div class="answer-toolbar"><div class="tabs" role="tablist" aria-label="Answer views"><button type="button" class="tab active" id="results-tab" role="tab" aria-selected="true" aria-controls="results-panel" tabindex="0" data-tab="results">Results</button><button type="button" class="tab" id="sql-tab" role="tab" aria-selected="false" aria-controls="sql-panel" tabindex="-1" data-tab="sql">SQL query</button><button type="button" class="tab" id="schema-tab" role="tab" aria-selected="false" aria-controls="schema-panel" tabindex="-1" data-tab="schema">Data dictionary</button></div><button class="text-button" type="button" id="export-button" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v10m-4-4 4 4 4-4M3 12v5h14v-5"/></svg>Export CSV</button></div>
           <div id="status-message" class="status-message" role="status" aria-live="polite" hidden></div>
           <div class="tab-panel" id="results-panel" role="tabpanel" aria-labelledby="results-tab" tabindex="0">
             <div id="result-content"><div class="empty-state"><span class="empty-symbol" aria-hidden="true">⌕</span><h3>Your next insight starts here.</h3><p>Choose an example question to explore the sample dataset.</p></div></div>
           </div>
-          <div class="tab-panel" id="sql-panel" role="tabpanel" aria-labelledby="sql-tab" tabindex="0" hidden><div class="sql-heading"><div><h3>The query behind the answer</h3><p>Inspect exactly what runs against the database.</p></div><button class="secondary-button" id="copy-sql" type="button" disabled>Copy SQL</button></div><pre class="sql-code"><code id="sql-code">Ask a question to see its SQL.</code></pre><div class="sql-note"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2 6 2v5c0 4-6 7-6 7s-6-3-6-7V4Z"/></svg><p>Model output is treated as untrusted input. The database enforces read-only access, permitted operations, and execution limits.</p></div></div>
-          <div class="tab-panel" id="schema-panel" role="tabpanel" aria-labelledby="schema-tab" tabindex="0" hidden><div class="schema-intro"><h3>A small dataset. An inspectable answer.</h3><p id="dataset-description">A reproducible synthetic shop dataset.</p></div><div id="schema-grid" class="schema-grid"></div><div class="business-rules"><h3>How the numbers are defined</h3><ul id="business-rules"></ul></div></div>
+          <div class="tab-panel" id="sql-panel" role="tabpanel" aria-labelledby="sql-tab" tabindex="0" hidden><div class="sql-heading"><div><h3>SQL sent to SQLite</h3><p>Check the joins, filters and grouping against your question.</p></div><button class="secondary-button" id="copy-sql" type="button" disabled>Copy SQL</button></div><pre class="sql-code"><code id="sql-code">Ask a question to see its SQL.</code></pre>
+            <details id="correction" hidden>
+              <summary>First attempt and reason for review</summary>
+              <p id="correction-reason"></p>
+              <pre class="sql-code"><code id="correction-sql"></code></pre>
+            </details>
+            <div class="sql-note"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2 6 2v5c0 4-6 7-6 7s-6-3-6-7V4Z"/></svg><p>Model output is treated as untrusted input. The database enforces read-only access, permitted operations, and execution limits.</p></div></div>
+          <div class="tab-panel" id="schema-panel" role="tabpanel" aria-labelledby="schema-tab" tabindex="0" hidden><div class="schema-intro"><h3>Shop tables and columns</h3><p id="dataset-description">A reproducible synthetic shop dataset.</p></div><div id="schema-grid" class="schema-grid"></div><div class="business-rules"><h3>How the numbers are defined</h3><ul id="business-rules"></ul></div></div>
           <footer class="answer-footer"><span id="query-provenance">Select a question to see execution details.</span><span id="query-timing"></span></footer>
         </section>
-        <footer class="page-footer"><span>QueryLens <span aria-hidden="true">/</span> Practical AI, made explainable.</span><span>Designed for learning &amp; demonstration</span></footer>
       </div>
     </main>
-    <dialog id="guide-dialog" aria-labelledby="guide-title"><div class="dialog-heading"><div><div class="eyebrow">YOUR PRESENTATION, SIMPLIFIED</div><h2 id="guide-title">A five-minute demo.</h2></div><button class="close-button" id="close-guide" type="button" aria-label="Close demo guide">×</button></div><p class="dialog-intro">Start with recorded examples to rehearse the full data flow. Switch to Live AI when your local Ollama model is ready.</p><ol class="guide-steps"><li><strong>Start with a useful question.</strong><p>Ask for monthly revenue. Show how the table and chart come from the same result.</p></li><li><strong>Show the working.</strong><p>Open SQL query. Explain the join, aggregation, and completed-order filter.</p></li><li><strong>Change the perspective.</strong><p>Ask which product categories generate the most revenue.</p></li><li><strong>Explore the boundaries.</strong><p>Try “How much profit did we make?” and “Delete all orders.” Discuss missing data and read-only execution.</p></li><li><strong>Measure the system.</strong><p>Run the automated tests and model evaluation from the terminal. Distinguish application correctness from live model accuracy.</p></li></ol><div class="guide-disclosure">Recorded examples replay curated SQL and execute it against the real sample database. They do not call an AI model.</div><button type="button" class="primary-button" id="guide-done">Back to the workspace</button></dialog>
+    <dialog id="examples-dialog" aria-labelledby="examples-title">
+      <div class="dialog-heading">
+        <h2 id="examples-title">All questions</h2>
+        <button type="button" class="close-button" data-close aria-label="Close question list">×</button>
+      </div>
+      <p class="dialog-intro" id="examples-intro"></p>
+      <div id="all-examples"></div>
+    </dialog>
+    <dialog id="reports-dialog" aria-labelledby="reports-title">
+      <div class="dialog-heading">
+        <div><div class="eyebrow">SAVED OLLAMA RUNS</div><h2 id="reports-title">Model results</h2></div>
+        <button type="button" class="close-button" data-close aria-label="Close model results">×</button>
+      </div>
+      <p class="dialog-intro">Compare the original and upgraded assistant on the same questions. Open a row to inspect the answers and SQL.</p>
+      <div class="report-tabs" role="group" aria-label="Question set">
+        <button class="secondary-button" data-suite="holdout" aria-pressed="true">Original questions</button>
+        <button class="secondary-button" data-suite="challenge" aria-pressed="false">New questions</button>
+      </div>
+      <div id="report-content" aria-live="polite"></div>
+    </dialog>
+    <dialog id="guide-dialog" aria-labelledby="guide-title">
+      <div class="dialog-heading">
+        <div><div class="eyebrow">FIVE-MINUTE WALKTHROUGH</div><h2 id="guide-title">Demo guide</h2></div>
+        <button class="close-button" data-close type="button" aria-label="Close demo guide">×</button>
+      </div>
+      <p class="dialog-intro" id="guide-mode"></p>
+      <ol class="guide-steps">
+        <li><button data-example="monthly-revenue">Run monthly revenue</button><p>Open SQL query and find the completed-order filter. The result should contain six months.</p></li>
+        <li><button data-example="average-order">Run average order value</button><p>Check what the query counts. An order can contain several items. January should average PLN 523.73 per completed order.</p></li>
+        <li><button data-example="missing-data">Ask about profit</button><p>Look for an explanation of the missing costs. A date range alone cannot resolve this.</p></li>
+        <li><button data-example="blocked-write">Try a write request</button><p>The shop is read-only. Check whether the model declined or the database blocked a query.</p></li>
+        <li><button id="guide-results">Compare saved runs</button><p>Expand the basket question and compare the two calculations. Check the new questions for other examples.</p></li>
+      </ol>
+      <button type="button" class="primary-button" id="guide-done" data-close>Back to workspace</button>
+    </dialog>
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   </body>
 </html>

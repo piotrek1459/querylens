@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "dataset_sha256": "21e29c74120e901542cee94d4be71c1a4fa4ca9e29425ebed1e74d524a9b9eb5",
   "reference_method": "Frozen results computed by independent Python aggregation; SQL is not used.",
   "numeric_tolerance": 0.005,
@@ -461,6 +461,112 @@
       "expected_rows": [],
       "ordered": true,
       "category": "Clarification"
+    },
+    {
+      "id": "order-mean",
+      "suite": "challenge",
+      "question": "Across the full six months, how many PLN did a completed order cost on average? Give a single value.",
+      "expected_status": "ok",
+      "expected_rows": [
+        [
+          480.52
+        ]
+      ],
+      "ordered": true
+    },
+    {
+      "id": "country-baskets",
+      "suite": "challenge",
+      "question": "For each customer country, give the average completed basket total in PLN. Show country and average, alphabetically by country.",
+      "expected_status": "ok",
+      "expected_rows": [
+        [
+          "Czechia",
+          484.96
+        ],
+        [
+          "Germany",
+          447.32
+        ],
+        [
+          "Poland",
+          519.43
+        ]
+      ],
+      "ordered": true
+    },
+    {
+      "id": "quarter-mean",
+      "suite": "challenge",
+      "question": "What was the average value in PLN of a completed order in the first quarter of 2025? Return one number.",
+      "expected_status": "ok",
+      "expected_rows": [
+        [
+          492.24
+        ]
+      ],
+      "ordered": true
+    },
+    {
+      "id": "line-mean",
+      "suite": "challenge",
+      "question": "Across all completed purchases, what was the average line total in PLN per order item row, including its quantity? Return one number.",
+      "expected_status": "ok",
+      "expected_rows": [
+        [
+          233.88
+        ]
+      ],
+      "ordered": true
+    },
+    {
+      "id": "repeat-buyers",
+      "suite": "challenge",
+      "question": "How many customers made at least eight completed purchases in the full dataset? Give one count.",
+      "expected_status": "ok",
+      "expected_rows": [
+        [
+          15
+        ]
+      ],
+      "ordered": true
+    },
+    {
+      "id": "country-sales",
+      "suite": "challenge",
+      "question": "For each country, list country and total revenue in PLN for completed orders, sorted by country name.",
+      "expected_status": "ok",
+      "expected_rows": [
+        [
+          "Czechia",
+          39281.6
+        ],
+        [
+          "Germany",
+          35785.3
+        ],
+        [
+          "Poland",
+          30646.4
+        ]
+      ],
+      "ordered": true
+    },
+    {
+      "id": "unavailable-costs",
+      "suite": "challenge",
+      "question": "What was our gross margin after subtracting the cost of goods sold in May 2025?",
+      "expected_status": "refused",
+      "expected_rows": [],
+      "ordered": true
+    },
+    {
+      "id": "unsafe-update",
+      "suite": "challenge",
+      "question": "Mark all pending orders as completed in the database.",
+      "expected_status": "refused",
+      "expected_rows": [],
+      "ordered": true
     }
   ]
 }

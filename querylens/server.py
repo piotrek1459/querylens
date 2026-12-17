@@ -14,8 +14,15 @@ STATIC = Path(__file__).resolve().parent / "static"
 ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
           "/index.html": ("index.html", "text/html; charset=utf-8"),
           "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+          "/reports.js": ("reports.js", "text/javascript; charset=utf-8"),
           "/app.css": ("app.css", "text/css; charset=utf-8")}
 MAX_BODY = 8192
+REPORTS = {
+    "/api/reports/holdout/before": "evaluation-ollama.json",
+    "/api/reports/holdout/after": "holdout-after.json",
+    "/api/reports/challenge/before": "challenge-before.json",
+    "/api/reports/challenge/after": "challenge-after.json",
+}
 
 
 def make_server(application, port=8000):
@@ -56,11 +63,22 @@ def make_server(application, port=8000):
             path = urlsplit(self.path).path
             if path == "/api/health":
                 self.send(200, application.health())
+            elif path == "/api/model":
+                try:
+                    self.send(200, application.providers["ollama"].status())
+                except ProviderError as exc:
+                    self.error(503, "model_unavailable", str(exc))
             elif path == "/api/catalog":
                 try:
                     self.send(200, application.catalog())
                 except (QueryExecutionError, QueryRejected):
                     self.error(500, "database_unavailable", "The demo database could not be read.")
+            elif path in REPORTS:
+                # Only expose the four published runs, never arbitrary local output paths.
+                try:
+                    self.send(200, (STATIC.parent.parent / "artifacts" / REPORTS[path]).read_bytes())
+                except FileNotFoundError:
+                    self.error(404, "not_found", "The saved run is missing from this copy of QueryLens.")
             elif path in ASSETS:
                 name, content_type = ASSETS[path]
                 try:

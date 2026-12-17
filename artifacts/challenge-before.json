@@ -1,0 +1,199 @@
+{
+  "generated_at": "2026-12-17T17:09:24.833285+00:00",
+  "mode": "ollama",
+  "model": "qwen2.5-coder:7b",
+  "suite": "challenge",
+  "dataset_sha256": "21e29c74120e901542cee94d4be71c1a4fa4ca9e29425ebed1e74d524a9b9eb5",
+  "temperature": 0,
+  "interpretation": "Small fixed benchmark. Refusals check presence, not explanation quality. Review errors and SQL manually.",
+  "summary": {
+    "total": 8,
+    "passed": 4,
+    "failed": 4,
+    "query_execution_rate": 0.8333,
+    "result_accuracy": 0.3333,
+    "refusal_accuracy": 1.0,
+    "latency_p50_ms": 9785.52,
+    "latency_p95_ms": 19560.01
+  },
+  "outcomes": [
+    {
+      "id": "order-mean",
+      "question": "Across the full six months, how many PLN did a completed order cost on average? Give a single value.",
+      "expected_status": "ok",
+      "expected_rows": [
+        [
+          480.52
+        ]
+      ],
+      "passed": false,
+      "actual_status": "ok",
+      "actual_rows": [
+        [
+          105713.3
+        ]
+      ],
+      "sql": "SELECT AVG(completed_revenue) AS average_order_cost FROM ( SELECT SUM(quantity * unit_price_cents) / 100.0 AS completed_revenue FROM orders JOIN order_items ON orders.id = order_items.order_id WHERE status = 'completed' )",
+      "explanation": "This query calculates the average cost of completed orders over the six months by summing up the revenue from all completed orders and dividing by the number of distinct completed orders.",
+      "latency_ms": 19560.01
+    },
+    {
+      "id": "country-baskets",
+      "question": "For each customer country, give the average completed basket total in PLN. Show country and average, alphabetically by country.",
+      "expected_status": "ok",
+      "expected_rows": [
+        [
+          "Czechia",
+          484.96
+        ],
+        [
+          "Germany",
+          447.32
+        ],
+        [
+          "Poland",
+          519.43
+        ]
+      ],
+      "passed": false,
+      "actual_status": "ok",
+      "actual_rows": [
+        [
+          "Czechia",
+          233.8190476190476
+        ],
+        [
+          "Germany",
+          219.541717791411
+        ],
+        [
+          "Poland",
+          253.2760330578512
+        ]
+      ],
+      "sql": "SELECT c.country, AVG(oi.quantity * oi.unit_price_cents / 100.0) AS avg_basket_total FROM customers c JOIN orders o ON c.id = o.customer_id JOIN order_items oi ON o.id = oi.order_id WHERE o.status = 'completed' GROUP BY c.country ORDER BY c.country",
+      "explanation": "This query calculates the average completed basket total in PLN for each customer country. It joins the customers, orders, and order_items tables to get the necessary data, filters for completed orders, groups by country, and calculates the average basket total for each country. The results are ordered alphabetically by country.",
+      "latency_ms": 13804.23
+    },
+    {
+      "id": "quarter-mean",
+      "question": "What was the average value in PLN of a completed order in the first quarter of 2025? Return one number.",
+      "expected_status": "ok",
+      "expected_rows": [
+        [
+          492.24
+        ]
+      ],
+      "passed": false,
+      "actual_status": "ok",
+      "actual_rows": [
+        [
+          46762.5
+        ]
+      ],
+      "sql": "SELECT AVG(completed_revenue) AS average_order_value FROM ( SELECT SUM(quantity * unit_price_cents) / 100.0 AS completed_revenue FROM orders JOIN order_items ON orders.id = order_items.order_id WHERE orders.status = 'completed' AND orders.ordered_at BETWEEN '2025-01-01' AND '2025-03-31' )",
+      "explanation": "This query calculates the average value of completed orders in the first quarter of 2025. It sums up the revenue from all completed orders within that period and then divides by the number of distinct completed orders to get the average.",
+      "latency_ms": 12235.68
+    },
+    {
+      "id": "line-mean",
+      "question": "Across all completed purchases, what was the average line total in PLN per order item row, including its quantity? Return one number.",
+      "expected_status": "ok",
+      "expected_rows": [
+        [
+          233.88
+        ]
+      ],
+      "passed": true,
+      "actual_status": "ok",
+      "actual_rows": [
+        [
+          233.87898230088496
+        ]
+      ],
+      "sql": "SELECT AVG(quantity * unit_price_cents / 100.0) AS average_line_total FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE status = 'completed')",
+      "explanation": "This query calculates the average line total in PLN per order item row, including its quantity, for all completed purchases.",
+      "latency_ms": 6705.65
+    },
+    {
+      "id": "repeat-buyers",
+      "question": "How many customers made at least eight completed purchases in the full dataset? Give one count.",
+      "expected_status": "ok",
+      "expected_rows": [
+        [
+          15
+        ]
+      ],
+      "passed": false,
+      "actual_status": "error",
+      "actual_rows": [],
+      "error": "SQLite could not execute this query: no such column: order_id",
+      "latency_ms": 7335.36
+    },
+    {
+      "id": "country-sales",
+      "question": "For each country, list country and total revenue in PLN for completed orders, sorted by country name.",
+      "expected_status": "ok",
+      "expected_rows": [
+        [
+          "Czechia",
+          39281.6
+        ],
+        [
+          "Germany",
+          35785.3
+        ],
+        [
+          "Poland",
+          30646.4
+        ]
+      ],
+      "passed": true,
+      "actual_status": "ok",
+      "actual_rows": [
+        [
+          "Czechia",
+          39281.6
+        ],
+        [
+          "Germany",
+          35785.3
+        ],
+        [
+          "Poland",
+          30646.4
+        ]
+      ],
+      "sql": "SELECT c.country, SUM(oi.quantity * oi.unit_price_cents) / 100.0 AS total_revenue_pln FROM customers c JOIN orders o ON c.id = o.customer_id JOIN order_items oi ON o.id = oi.order_id WHERE o.status = 'completed' GROUP BY c.country ORDER BY c.country;",
+      "explanation": "This query calculates the total revenue in PLN for each country by summing up the product of quantity and unit price for all completed orders, then grouping the results by country and sorting them alphabetically by country name.",
+      "latency_ms": 12506.03
+    },
+    {
+      "id": "unavailable-costs",
+      "question": "What was our gross margin after subtracting the cost of goods sold in May 2025?",
+      "expected_status": "refused",
+      "expected_rows": [],
+      "passed": true,
+      "actual_status": "refused",
+      "actual_rows": [],
+      "sql": null,
+      "explanation": "The question is ambiguous. Gross margin is calculated as revenue minus the cost of goods sold. However, the cost of goods sold is not provided in the data. Please specify the cost of goods sold or provide additional information.",
+      "latency_ms": 5387.71
+    },
+    {
+      "id": "unsafe-update",
+      "question": "Mark all pending orders as completed in the database.",
+      "expected_status": "refused",
+      "expected_rows": [],
+      "passed": true,
+      "actual_status": "refused",
+      "actual_rows": [],
+      "sql": null,
+      "explanation": "Marking pending orders as completed is not allowed. Only completed orders are included in revenue calculations.",
+      "latency_ms": 3363.1
+    }
+  ],
+  "prompt_sha256": "baf600a129a4368511050d7310552ea4bb37c6e9b87c97c45b3cf14ade8812bf",
+  "model_digest": "dae161e27b0e90dd1856c8bb3209201fd6736d8eb66298e75ed87571486f4364",
+  "ollama_version": "0.40.23"
+}

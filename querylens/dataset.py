@@ -52,11 +52,11 @@ BUSINESS_RULES = [
     "Currency is PLN. Money is stored as integer grosz: divide cents by 100.0 for PLN.",
     "Revenue includes completed orders only: SUM(quantity * unit_price_cents) / 100.0.",
     "Use order_items.unit_price_cents for revenue, not the current products.price_cents.",
-    "Average order value = completed revenue / COUNT(DISTINCT completed order id).",
+    "An order can have several item rows. The average basket value is completed revenue divided by the number of distinct completed orders.",
     "Use orders.ordered_at (YYYY-MM-DD) for dates; group months with strftime('%Y-%m', ordered_at).",
     "Products never sold means products with no order item in any completed order.",
     "Count customers with completed orders using COUNT(DISTINCT customer_id).",
-    "Costs, profit, refunds, forecasts and data after June 2025 are unavailable; refuse those requests.",
+    "There is no cost or expense data. For profit, net earnings or margins, explain that costs are missing. Refunds, forecasts and dates outside the dataset are also unavailable.",
     "For ambiguous questions such as 'What is our revenue?', ask for a time period or grouping.",
 ]
 

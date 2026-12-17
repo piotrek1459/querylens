@@ -1,7 +1,8 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const state = { catalog: null, result: null, activeTab: "results", request: null, sequence: 0, toastTimer: null };
+const state = { catalog: null, result: null, activeTab: "results", request: null, sequence: 0,
+  toastTimer: null, modelCheck: null, reportSuite: null };
 const svgNamespace = "http://www.w3.org/2000/svg";
 const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: "PLN", maximumFractionDigits: 2 });
 const number = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 });
@@ -25,7 +26,11 @@ async function api(path, options = {}) {
   const response = await fetch(path, { ...options, headers: { "Content-Type": "application/json", ...options.headers } });
   let body;
   try { body = await response.json(); } catch { throw new Error("The server returned an unreadable response. Check the terminal and try again."); }
-  if (!response.ok) throw new Error(body.error?.message || `The request failed (${response.status}).`);
+  if (!response.ok) {
+    const error = new Error(body.error?.message || `The request failed (${response.status}).`);
+    error.code = body.error?.code;
+    throw error;
+  }
   return body;
 }
 
@@ -74,14 +79,34 @@ function setBusy(busy) {
   $("ask-button").classList.toggle("loading", busy);
   $("ask-button").querySelector("span").textContent = busy ? "Working…" : "Ask QueryLens";
   $("question").readOnly = busy;
+  document.querySelectorAll("[data-question], [data-example]").forEach((button) => { button.disabled = busy; });
 }
 
-function setModeDisclosure() {
+async function setModeDisclosure() {
   const live = $("mode").value === "ollama";
   const disclosure = $("mode-disclosure");
-  const dot = element("span", "mode-dot");
-  dot.setAttribute("aria-hidden", "true");
-  disclosure.replaceChildren(dot, document.createTextNode(live ? "Live model inference · runs locally through Ollama" : "Recorded examples · no model inference"));
+  state.modelCheck?.abort();
+  const check = new AbortController();
+  state.modelCheck = check;
+  disclosure.className = "";
+  disclosure.textContent = live ? "Checking Ollama…" : "Recorded examples · no model inference";
+  if (!live) return;
+  try {
+    const info = await api("/api/model", { signal: check.signal });
+    if (state.modelCheck !== check) return;
+    disclosure.className = info.installed ? "available" : "unavailable";
+    disclosure.textContent = info.installed ? `Ollama · ${info.model} installed` : `Missing model. Run ollama pull ${info.model}`;
+  } catch (error) {
+    if (state.modelCheck !== check) return;
+    disclosure.className = "unavailable";
+    disclosure.textContent = error.message;
+  }
+  if (disclosure.className === "unavailable") {
+    const retry = element("button", "inline-button", "Check again");
+    retry.type = "button";
+    retry.addEventListener("click", setModeDisclosure);
+    disclosure.append(retry);
+  }
 }
 
 function updateSelectedExample(question) {
@@ -93,7 +118,7 @@ function updateSelectedExample(question) {
 }
 
 function chooseExample(example) {
-  if (state.request) state.request.abort();
+  if (state.request) return;
   $("question").value = example.question;
   updateSelectedExample(example.question);
   switchTab("results");
@@ -111,30 +136,40 @@ function displayCatalog(catalog) {
   const quick = $("quick-examples");
   sidebar.replaceChildren();
   quick.replaceChildren();
-  const usefulExamples = catalog.examples.filter((example) => !/profit|delete|what is our revenue/i.test(example.question));
-  const labels = ["Monthly revenue", "Revenue by category", "Best-selling products", "Top customers", "Order status"];
-  usefulExamples.slice(0, 5).forEach((example, index) => {
-    const button = element("button", "sample-button", labels[index] || example.question);
+  const all = $("all-examples");
+  all.replaceChildren();
+  function addExample(parent, example, label, style) {
+    const button = element("button", style, label);
     button.type = "button";
     button.dataset.question = example.question;
     button.title = example.question;
-    button.addEventListener("click", () => chooseExample(example));
-    sidebar.append(button);
-  });
-  const quickChoices = [
-    usefulExamples.find((example) => /categor/i.test(example.question)),
-    usefulExamples.find((example) => /top five products/i.test(example.question)),
-    catalog.examples.find((example) => /profit/i.test(example.question)),
-  ];
-  quickChoices.filter(Boolean).forEach((example) => {
-    const label = /categor/i.test(example.question) ? "Revenue by category" : /products/i.test(example.question) ? "Top 5 products" : "How much profit?";
-    const button = element("button", "quick-button", label);
-    button.type = "button";
-    button.dataset.question = example.question;
-    button.title = example.question;
-    button.addEventListener("click", () => chooseExample(example));
-    quick.append(button);
-  });
+    button.addEventListener("click", () => {
+      if ($("examples-dialog").open) $("examples-dialog").close();
+      chooseExample(example);
+    });
+    parent.append(button);
+  }
+  const shortcuts = {
+    "monthly-revenue": "Monthly revenue",
+    "average-order": "Average order value",
+    "category-revenue": "Revenue by category",
+    "top-products": "Top products",
+    "top-customers": "Top customers",
+  };
+  const prompts = {
+    "average-order": "Average order value",
+    "category-revenue": "Sales by category",
+    "missing-data": "Profit",
+  };
+  const byId = new Map(catalog.examples.map((example) => [example.id, example]));
+  for (const [id, label] of Object.entries(shortcuts)) {
+    if (byId.has(id)) addExample(sidebar, byId.get(id), label, "sample-button");
+  }
+  for (const [id, label] of Object.entries(prompts)) {
+    if (byId.has(id)) addExample(quick, byId.get(id), label, "quick-button");
+  }
+  for (const example of catalog.examples) addExample(all, example, example.question, "question-option");
+  $("browse-examples").textContent = `All questions (${catalog.examples.length})`;
   const schema = $("schema-grid");
   schema.replaceChildren();
   catalog.tables.forEach((table) => {
@@ -155,13 +190,13 @@ function displayCatalog(catalog) {
 }
 
 function readableColumn(column) {
-  return String(column).replace(/_/g, " ").replace(/\b\w/g, (character) => character.toUpperCase());
+  return String(column).replace(/_/g, " ").replace(/\b\w/g, (character) => character.toUpperCase()).replace(/\bPln\b/g, "PLN");
 }
 
 function formatCell(value, column) {
   if (value === null || value === undefined) return "NULL";
   if (typeof value === "number" && Number.isFinite(value)) {
-    if (/_pln$|revenue|spending|average.*value|avg.*value|amount|total_spent|order_value/i.test(column) && !/count|quantity|cents/i.test(column)) return money.format(value);
+    if (/_pln$/i.test(column)) return money.format(value);
     return number.format(value);
   }
   return String(value);
@@ -223,9 +258,9 @@ function renderChart(result) {
   const points = result.rows.filter((row) => typeof row[valueIndex] === "number" && Number.isFinite(row[valueIndex])).slice(0, 20);
   if (points.length === 0) return null;
   const wrapper = element("div", "chart-wrap");
-  const width = 900;
-  const height = 245;
-  const margin = { top: 12, right: 18, bottom: 43, left: 63 };
+  const width = 620;
+  const height = 288;
+  const margin = { top: 22, right: 18, bottom: 43, left: 56 };
   const plotWidth = width - margin.left - margin.right;
   const plotHeight = height - margin.top - margin.bottom;
   const values = points.map((point) => point[valueIndex]);
@@ -253,9 +288,9 @@ function renderChart(result) {
     svg.append(svgElement("text", { x: margin.left - 12, y: lineY + 3, "text-anchor": "end" }, shortNumber.format(value)));
   }
   if (low < 0) svg.append(svgElement("line", { x1: margin.left, x2: width - margin.right, y1: y(0), y2: y(0), stroke: "#d6ddea", "stroke-width": "1" }));
-  const labelInterval = Math.max(1, Math.ceil(points.length / 8));
+  const labelInterval = Math.max(1, Math.ceil(points.length / 6));
   points.forEach((point, index) => {
-    if (index % labelInterval === 0) svg.append(svgElement("text", { x: x(index), y: height - 14, "text-anchor": "middle" }, compactLabel(point[labelIndex], Math.max(8, Math.floor(130 / points.length)))));
+    if (index % labelInterval === 0) svg.append(svgElement("text", { x: x(index), y: height - 14, "text-anchor": "middle" }, compactLabel(point[labelIndex], Math.max(6, Math.floor(step * labelInterval / 8)))));
   });
   if (config.type === "line") {
     const path = points.map((point, index) => `${index === 0 ? "M" : "L"} ${x(index)} ${y(point[valueIndex])}`).join(" ");
@@ -277,6 +312,7 @@ function renderChart(result) {
     });
   }
   wrapper.append(svg);
+  if (result.rows.length > points.length) wrapper.append(element("p", "chart-note", `Showing ${points.length} numeric points. The table contains all returned rows.`));
   return wrapper;
 }
 
@@ -285,19 +321,26 @@ function renderResult(result) {
   $("status-message").hidden = true;
   $("export-button").disabled = result.status !== "ok" || result.rows.length === 0;
   $("copy-sql").disabled = !result.sql;
-  $("sql-code").textContent = result.sql || "No SQL was executed for this request.";
+  $("sql-code").textContent = result.sql || (result.correction
+    ? "No final SQL was returned after review." : "No SQL was executed for this request.");
+  $("correction").hidden = !result.correction;
+  $("correction").open = false;
+  $("correction-reason").textContent = result.correction?.error || "";
+  $("correction-sql").textContent = result.correction?.sql || "";
+  if (result.warning) message("Check this answer.", result.warning, "warning");
   const recorded = result.mode === "recorded";
-  const execution = result.sql ? "executed on SQLite" : "no SQL executed";
+  const execution = result.sql ? "executed on SQLite" : result.correction ? "no result after correction" : "no SQL executed";
   $("query-provenance").textContent = recorded ? `Recorded example · no model inference · ${execution}` : `Live AI · ${result.model || "Ollama"} · ${execution}`;
-  $("query-timing").textContent = `${number.format(result.elapsed_ms || 0)} ms total`;
+  $("query-timing").textContent = recorded ? `${number.format(result.elapsed_ms)} ms total` :
+    `${number.format(result.planning_ms / 1000)} s planning · ${number.format(result.elapsed_ms / 1000)} s total`;
   if (result.status === "refused") {
-    setStatus("Request declined", "warning");
-    $("answer-subtitle").textContent = "A useful answer starts with the right data and permissions.";
-    emptyState("This question needs a different approach.", result.explanation, "◇");
+    setStatus(result.reason === "clarify" ? "Needs clarification" : "Request declined", "warning");
+    $("answer-subtitle").textContent = "No results returned";
+    emptyState(result.question, result.explanation, "◇");
     return;
   }
   setStatus("Read-only query", "success");
-  $("answer-subtitle").textContent = `${result.rows.length} ${result.rows.length === 1 ? "row" : "rows"} returned · ${recorded ? "Recorded example" : "Live AI"}`;
+  $("answer-subtitle").textContent = `${result.rows.length} ${result.rows.length === 1 ? "row" : "rows"} returned · ${recorded ? "Recorded example" : "Live AI"}${result.correction ? " · One correction" : ""}`;
   if (result.rows.length === 0) {
     emptyState("No matching rows.", result.explanation || "The query ran successfully, but no records matched these conditions.");
     return;
@@ -315,14 +358,18 @@ function renderResult(result) {
     heading.append(key);
   }
   content.append(heading);
-  if (chart) content.append(chart);
-  content.append(renderTable(result));
+  const layout = element("div", chart && result.columns.length === 2 ? "visual-results" : "");
+  if (chart) layout.append(chart);
+  layout.append(renderTable(result));
+  content.append(layout);
 }
 
-async function runQuery() {
+async function runQuery({ initial = false } = {}) {
   const question = $("question").value.trim();
   if (!question) { $("question").focus(); return; }
-  if (state.request) state.request.abort();
+  if (state.request) return;
+  switchTab("results");
+  $("correction").hidden = true;
   const sequence = ++state.sequence;
   state.request = new AbortController();
   const mode = $("mode").value;
@@ -331,7 +378,7 @@ async function runQuery() {
   $("copy-sql").disabled = true;
   $("sql-code").textContent = "Preparing the query…";
   $("status-message").hidden = true;
-  $("answer-subtitle").textContent = mode === "recorded" ? "Executing the curated SQL example against SQLite." : "Generating SQL with your local Ollama model.";
+  $("answer-subtitle").textContent = mode === "recorded" ? "Running the saved query." : "Ollama is generating SQL.";
   $("query-provenance").textContent = mode === "recorded" ? "Recorded example · no model inference" : "Live model inference through Ollama";
   $("query-timing").textContent = "";
   updateSelectedExample(question);
@@ -341,8 +388,16 @@ async function runQuery() {
   const bars = element("div", "loading-bars");
   bars.setAttribute("aria-hidden", "true");
   bars.append(element("span"), element("span"), element("span"));
-  loader.append(bars, document.createTextNode(mode === "recorded" ? "Running the SQL example…" : "Asking your local model…"), element("p", "", mode === "recorded" ? "The result comes from the sample database." : "The first request may take longer while the model loads."));
+  loader.append(bars, document.createTextNode(mode === "recorded" ? "Running the SQL example…" : "Asking Ollama…"), element("p", "", mode === "recorded" ? "The result comes from the sample database." : "The first request may take longer while the model loads."));
   $("result-content").replaceChildren(loader);
+  if (!initial) {
+    $("answer-card").scrollIntoView({block: "start"});
+    $("answer-card").focus({preventScroll: true});
+  }
+  const started = performance.now();
+  const timer = setInterval(() => {
+    if (sequence === state.sequence) setStatus(`Working · ${Math.floor((performance.now() - started) / 1000)} s`);
+  }, 1000);
   try {
     const result = await api("/api/query", { method: "POST", body: JSON.stringify({ question, mode }), signal: state.request.signal });
     if (sequence !== state.sequence) return;
@@ -352,9 +407,14 @@ async function runQuery() {
     setStatus("Could not complete", "error");
     $("answer-subtitle").textContent = "The request stopped before an answer could be shown.";
     $("sql-code").textContent = "No successful SQL result is available.";
-    message(mode === "ollama" ? "Live AI is unavailable or the request failed." : "This query could not be completed.", error.message, "error");
-    emptyState("Let's get the connection ready.", mode === "ollama" ? "Start Ollama and configure the model listed in the README. You can switch to Recorded examples to rehearse the demo immediately." : "Check the server terminal, then try one of the example questions.", "◇");
+    const blocked = error.code === "query_rejected";
+    const modelError = error.code === "model_unavailable";
+    if (blocked) setStatus("Query blocked", "warning");
+    message(blocked ? "SQLite blocked the query." : modelError ? "Ollama could not return a plan." : "Query failed.", error.message, blocked ? "warning" : "error");
+    emptyState(question, modelError ? "Check Ollama or choose Recorded examples to rehearse offline." :
+      "Use the Data dictionary to narrow your question to a supported metric.", "◇");
   } finally {
+    clearInterval(timer);
     if (sequence === state.sequence) {
       state.request = null;
       setBusy(false);
@@ -409,10 +469,29 @@ $("copy-sql").addEventListener("click", async () => {
 });
 $("schema-nav").addEventListener("click", () => { switchTab("schema"); $("answer-card").scrollIntoView({ behavior: "smooth", block: "start" }); $("schema-tab").focus({ preventScroll: true }); });
 $("workspace-nav").addEventListener("click", () => { switchTab("results"); $("question").focus(); });
-$("guide-nav").addEventListener("click", () => $("guide-dialog").showModal());
-$("close-guide").addEventListener("click", () => $("guide-dialog").close());
-$("guide-done").addEventListener("click", () => $("guide-dialog").close());
-$("guide-dialog").addEventListener("click", (event) => { if (event.target === $("guide-dialog")) { const rect = $("guide-dialog").getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) $("guide-dialog").close(); } });
+function exampleHint() {
+  return $("mode").value === "ollama" ? "Each question runs live through Ollama. The first request may take longer." :
+    "Recorded mode runs saved SQL on the shop database. No model inference runs.";
+}
+$("guide-nav").addEventListener("click", () => {
+  $("guide-mode").textContent = exampleHint();
+  $("guide-dialog").showModal();
+});
+$("browse-examples").addEventListener("click", () => {
+  $("examples-intro").textContent = exampleHint();
+  $("examples-dialog").showModal();
+});
+document.querySelectorAll("[data-close]").forEach((button) => {
+  button.addEventListener("click", () => button.closest("dialog").close());
+});
+document.querySelectorAll("[data-example]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const example = state.catalog?.examples.find((e) => e.id === button.dataset.example);
+    $("guide-dialog").close();
+    if (example) chooseExample(example);
+    else notify("Questions are unavailable. Reload the page.");
+  });
+});
 $("mode").addEventListener("change", () => {
   if (state.request) state.request.abort();
   state.sequence += 1;
@@ -424,9 +503,10 @@ $("mode").addEventListener("change", () => {
   $("export-button").disabled = true;
   $("copy-sql").disabled = true;
   $("sql-code").textContent = "Ask a question to see its SQL.";
+  $("correction").hidden = true;
   $("query-provenance").textContent = $("mode").value === "recorded" ? "Recorded examples · no model inference" : "Live model selected · Ollama required";
   $("query-timing").textContent = "";
-  $("answer-subtitle").textContent = "The answer, with the working shown.";
+  $("answer-subtitle").textContent = "Choose a question to begin.";
   switchTab("results");
   setStatus("Ready to explore");
   emptyState($("mode").value === "recorded" ? "Explore a recorded example." : "Ask your local AI model.", $("mode").value === "recorded" ? "Choose a sample question. Its curated SQL will run against the real sample database." : "Your question and the database schema are sent to Ollama. QueryLens validates and executes the returned SQL.");
@@ -440,8 +520,8 @@ async function init() {
     if (health.mode === "ollama") { $("mode").value = "ollama"; setModeDisclosure(); }
     if (catalog.examples.length) {
       $("question").value = catalog.examples[0].question;
-      if ($("mode").value === "recorded") await runQuery();
-      else emptyState("Your local AI workspace is ready.", `Ask a question using ${health.model || "your Ollama model"}, then inspect the generated SQL and results.`);
+      if ($("mode").value === "recorded") await runQuery({initial: true});
+      else emptyState("Ask your first question", `Use ${health.model || "your Ollama model"} to generate a query, then inspect the SQL and results.`);
     }
   } catch (error) {
     setStatus("Server unavailable", "error");

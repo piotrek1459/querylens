@@ -7,8 +7,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from querylens.database import execute_readonly
 from querylens.evaluate import cells_equal, evaluate, rows_equal
 from querylens.providers import Plan, ProviderError
+from querylens.server import REPORTS
 from querylens.service import Application, ROOT
 
 
@@ -90,6 +92,25 @@ class EvaluationPipelineTests(unittest.TestCase):
                 evaluate(self.application, "examples", self.benchmark)
         generate.assert_not_called()
 
+    def test_published_comparisons_replay_against_the_frozen_dataset(self):
+        for filename in REPORTS.values():
+            report = json.loads((ROOT / "artifacts" / filename).read_text())
+            self.assertEqual(report["dataset_sha256"], self.benchmark["dataset_sha256"])
+            cases = [case for case in self.benchmark["cases"] if case["suite"] == report["suite"]]
+            self.assertEqual([o["id"] for o in report["outcomes"]], [case["id"] for case in cases])
+            self.assertEqual(sum(o["passed"] for o in report["outcomes"]), report["summary"]["passed"])
+            for case, outcome in zip(cases, report["outcomes"]):
+                with self.subTest(filename=filename, question=case["id"]):
+                    for field in ("question", "expected_status", "expected_rows"):
+                        self.assertEqual(outcome[field], case[field])
+                    correct = outcome["actual_status"] == case["expected_status"]
+                    if outcome["actual_status"] == "ok":
+                        table = execute_readonly(self.application.database, outcome["sql"])
+                        match = {"ordered": case["ordered"], "tolerance": self.benchmark["numeric_tolerance"]}
+                        self.assertTrue(rows_equal(table.rows, outcome["actual_rows"], **match))
+                        correct = correct and not table.truncated and rows_equal(table.rows, case["expected_rows"], **match)
+                    self.assertEqual(correct, outcome["passed"])
+
     def test_executable_but_wrong_sql_fails_result_and_refusal_scoring(self):
         class WrongPlanner:
             model = None
@@ -136,6 +157,23 @@ class EvaluationPipelineTests(unittest.TestCase):
         self.application.providers["recorded"] = RenamedColumnPlanner()
         report = evaluate(self.application, "examples", self.one_case("active-customers"))
         self.assertEqual(report["summary"]["passed"], 1)
+
+    def test_refusing_for_the_wrong_reason_counts_separately(self):
+        self.application.mode = "ollama"
+        with patch.object(self.application.providers["ollama"], "generate",
+                          return_value=Plan(None, "Please specify a date range.", reason="clarify")):
+            report = evaluate(self.application, "holdout", self.one_case("missing-data-unseen"))
+        self.assertEqual(report["summary"]["refusal_accuracy"], 1)
+        self.assertEqual(report["summary"]["refusal_reason_accuracy"], 0)
+        self.assertEqual(report["outcomes"][0]["expected_reason"], "missing_costs")
+
+    def test_grouped_customer_counts_are_not_a_scalar_count_of_groups(self):
+        query = "SELECT COUNT(DISTINCT customer_id) FROM orders WHERE status='completed' GROUP BY customer_id HAVING COUNT(*) >= 8"
+        planner = self.application.providers["recorded"]
+        with patch.object(planner, "generate", return_value=Plan(query, "One row per buyer.")):
+            report = evaluate(self.application, "challenge", self.one_case("repeat-buyers"))
+        self.assertEqual(report["summary"]["result_accuracy"], 0)
+        self.assertEqual(len(report["outcomes"][0]["actual_rows"]), report["outcomes"][0]["expected_rows"][0][0])
 
     def test_a_matching_preview_does_not_pass_as_a_complete_answer(self):
         case_benchmark = self.one_case("monthly-revenue")

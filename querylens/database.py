@@ -26,6 +26,10 @@ class QueryExecutionError(ValueError):
     """SQL failed to execute or exhausted its work budget."""
 
 
+class ColumnError(QueryExecutionError):
+    """A missing or ambiguous column can be corrected before any rows are read."""
+
+
 @dataclass
 class QueryResult:
     columns: list
@@ -111,6 +115,8 @@ def execute_readonly(path: Path, sql: str, *, row_limit=100, timeout_ms=750, ste
             raise QueryRejected("Only a single read-only query on the four demo tables is allowed.") from exc
         if "interrupted" in str(exc).lower() or "locked" in str(exc).lower():
             raise QueryExecutionError("Query exceeded the execution budget. Try a smaller aggregation.") from exc
+        if str(exc).startswith(("no such column:", "ambiguous column name:")):
+            raise ColumnError(str(exc)) from exc
         raise QueryExecutionError(f"SQLite could not execute this query: {exc}") from exc
     finally:
         con.close()

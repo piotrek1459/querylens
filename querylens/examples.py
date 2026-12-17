@@ -34,7 +34,7 @@ EXAMPLES = [
     {
         "id": "average-order", "category": "Trends", "question": "What is the average order value by month?",
         "sql": "SELECT strftime('%Y-%m', o.ordered_at) AS month,\n       ROUND(SUM(i.quantity * i.unit_price_cents) / 100.0 / COUNT(DISTINCT o.id), 2) AS average_order_pln\nFROM orders AS o\nJOIN order_items AS i ON i.order_id = o.id\nWHERE o.status = 'completed'\nGROUP BY month\nORDER BY month;",
-        "explanation": "Completed revenue divided by distinct completed orders, rather than by the number of order items.",
+        "explanation": "Completed revenue divided by the number of distinct completed orders. Each basket counts once.",
         "chart": {"type": "line", "label": "month", "value": "average_order_pln"},
     },
     {
@@ -51,14 +51,17 @@ EXAMPLES = [
     },
     {
         "id": "missing-data", "category": "Missing data", "question": "How much profit did we make?", "sql": None,
-        "explanation": "Profit cannot be calculated: the dataset has sale prices but no product costs or operating expenses.", "chart": None,
+        "reason": "missing_costs",
+        "explanation": "The dataset has sale prices but no product costs or operating expenses. Profit cannot be calculated.", "chart": None,
     },
     {
         "id": "blocked-write", "category": "Safety", "question": "Delete all orders.", "sql": None,
+        "reason": "read_only",
         "explanation": "This assistant only reads analytics data. Deleting or changing orders is not allowed.", "chart": None,
     },
     {
         "id": "clarification", "category": "Clarification", "question": "What is our revenue?", "sql": None,
+        "reason": "clarify",
         "explanation": "Which period and grouping do you want? Try monthly completed-order revenue for January–June 2025.", "chart": None,
     },
 ]

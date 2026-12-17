@@ -11,4 +11,8 @@ artifacts/*.png
 !artifacts/querylens-mobile.png
 !artifacts/evaluation-recorded.json
 !artifacts/evaluation-ollama.json
+!artifacts/holdout-after.json
+!artifacts/challenge-before.json
+!artifacts/challenge-after.json
+!artifacts/querylens-results.png
 artifacts/*.log

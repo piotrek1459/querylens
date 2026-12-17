@@ -82,6 +82,7 @@ try {
   await mkdir("artifacts", { recursive: true });
   await evaluate("window.scrollTo(0, 0)");
   const dimensions = await send("Page.getLayoutMetrics");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: Math.ceil(dimensions.cssContentSize.height), deviceScaleFactor: 1, mobile: false });
   const screenshot = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true,
     clip: { x: 0, y: 0, width: 1440, height: Math.ceil(dimensions.cssContentSize.height), scale: 1 } });
   await writeFile("artifacts/querylens-desktop.png", Buffer.from(screenshot.data, "base64"));
@@ -92,6 +93,15 @@ try {
   await evaluate("document.getElementById('schema-nav').click()");
   assert.equal(await evaluate("document.querySelectorAll('.schema-table').length"), 4);
   await evaluate("document.getElementById('results-tab').click()");
+  await evaluate("document.getElementById('browse-examples').click()");
+  assert.equal(await evaluate("document.querySelectorAll('#all-examples button').length"), 11);
+  await evaluate("document.querySelector('#all-examples button[title*=average]').click()");
+  await until("document.getElementById('answer-card').getAttribute('aria-busy') === 'false'", "average order value");
+  assert.match(await evaluate("document.querySelector('#result-content tbody tr').textContent"), /523\.73/);
+  assert.equal(await evaluate("document.getElementById('examples-dialog').open"), false);
+  await evaluate("document.getElementById('guide-nav').click(); document.querySelector('[data-example=blocked-write]').click()");
+  await until("document.getElementById('result-status').textContent === 'Request declined'", "guided refusal");
+  assert.equal(await evaluate("document.getElementById('guide-dialog').open"), false);
   await submit("Which product categories generate the most revenue?");
   assert.equal(await evaluate("document.querySelectorAll('#result-content tbody tr').length"), 4);
   await submit("How much profit did we make?");
@@ -99,16 +109,22 @@ try {
   assert.equal(await evaluate("document.getElementById('copy-sql').disabled"), true);
   await submit("Delete all orders.");
   assert.match(await evaluate("document.getElementById('result-status').textContent"), /declined/i);
+  await submit("What is our revenue?");
+  assert.equal(await evaluate("document.getElementById('result-status').textContent"), "Needs clarification");
   await submit("An unrelated question not in the recorded catalog");
   assert.match(await evaluate("document.getElementById('result-content').textContent"), /only plays the listed examples/);
   console.log("PASS SQL/schema tabs, category chart, missing data, unsafe/unknown requests");
   // Intercept the request in this browser only: test error presentation without any model call.
   await evaluate(`window.fetch = new Proxy(window.fetch, {apply(target, self, args) {
+    if (args[0] === '/api/model') {
+      return Promise.resolve(new Response(JSON.stringify({model:'demo:7b', installed:false}), {status:200}));
+    }
     if (args[0] === '/api/query' && JSON.parse(args[1].body).mode === 'ollama') {
-      return Promise.resolve(new Response(JSON.stringify({error:{message:'Browser smoke: local model is unavailable.'}}), {status:503, headers:{'Content-Type':'application/json'}}));
+      return Promise.resolve(new Response(JSON.stringify({error:{code:'model_unavailable', message:'Browser smoke: local model is unavailable.'}}), {status:503, headers:{'Content-Type':'application/json'}}));
     }
     return Reflect.apply(target, self, args);
   }}); document.getElementById('mode').value='ollama'; document.getElementById('mode').dispatchEvent(new Event('change'));`);
+  await until("document.getElementById('mode-disclosure').textContent.includes('ollama pull demo:7b')", "missing model guidance");
   await submit("Show monthly revenue for completed orders.");
   assert.equal(await evaluate("document.getElementById('status-message').hidden"), false);
   assert.match(await evaluate("document.getElementById('status-message').textContent"), /local model is unavailable/);
@@ -124,9 +140,23 @@ try {
   await evaluate("document.getElementById('guide-nav').click()");
   assert.equal(await evaluate("document.getElementById('guide-dialog').open"), true);
   await evaluate("document.getElementById('guide-done').click()");
+  await evaluate("document.getElementById('reports-nav').click()");
+  await until("document.querySelectorAll('.run-case').length === 11", "original comparison");
+  await evaluate("document.querySelectorAll('.run-case')[5].open = true");
+  assert.match(await evaluate("document.querySelector('.run-case[open] .report-rows').textContent"), /248\.55/);
+  assert.match(await evaluate("document.querySelector('.run-case[open] .report-rows').textContent"), /523\.73/);
+  assert.equal(await evaluate("document.getElementById('reports-dialog').scrollWidth <= document.getElementById('reports-dialog').clientWidth"), true, "Comparison must fit mobile");
+  await evaluate("document.querySelector('[data-suite=challenge]').click()");
+  await until("document.querySelectorAll('.run-case').length === 8", "challenge comparison");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1100, deviceScaleFactor: 1, mobile: false });
+  await evaluate("document.querySelector('.run-case').open = true; document.getElementById('reports-dialog').scrollTop = 0");
+  await pause(150);
+  const comparison = await send("Page.captureScreenshot", {format: "png"});
+  await writeFile("artifacts/querylens-results.png", Buffer.from(comparison.data, "base64"));
+  console.log("PASS question picker, guided actions and saved run comparisons");
   assert.deepEqual(errors, [], "No uncaught browser errors or CSP violations");
   console.log("PASS model error recovery, mobile layout, guide dialog, browser/CSP errors");
-  console.log("Screenshots saved in artifacts/querylens-{desktop,mobile}.png");
+  console.log("Screenshots saved in artifacts/querylens-{desktop,mobile,results}.png");
 } finally {
   socket?.close();
   if (browser.exitCode === null) {

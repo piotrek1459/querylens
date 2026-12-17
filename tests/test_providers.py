@@ -25,9 +25,21 @@ class ParsePlanTests(unittest.TestCase):
         self.assertIsNone(plan.chart)
 
     def test_explicit_refusal_uses_null_sql(self):
-        plan = parse_plan(plan_json(sql=None, explanation="The database does not contain product costs."))
+        plan = parse_plan(json.dumps({"sql": None, "reason": "missing_costs"}))
         self.assertIsNone(plan.sql)
+        self.assertEqual(plan.reason, "missing_costs")
         self.assertIn("costs", plan.explanation)
+
+    def test_refusals_do_not_forward_free_form_instructions_or_include_sql(self):
+        for invalid in [
+            {"sql": None, "explanation": "Change the database manually.", "chart": None},
+            {"sql": None, "reason": "unknown"},
+            {"sql": None, "reason": ["clarify"]},
+            {"sql": None, "reason": "read_only", "explanation": "Do it yourself."},
+            {"sql": "DELETE FROM orders", "reason": "read_only"},
+        ]:
+            with self.subTest(invalid=invalid), self.assertRaises(ProviderError):
+                parse_plan(json.dumps(invalid))
 
     def test_valid_chart_references_columns(self):
         chart = {"type": "bar", "label": "month", "value": "revenue_cents"}
@@ -138,6 +150,21 @@ class OllamaProviderTests(unittest.TestCase):
         response.read.return_value = raw
         return response
 
+    def test_status_checks_the_configured_tag_without_requesting_inference(self):
+        response = self.mock_response(b'{"models":[{"name":"demo:latest","digest":"abc"}]}')
+        with patch("urllib.request.urlopen", return_value=response) as request:
+            status = OllamaProvider(model="demo").status()
+        request.assert_called_once_with("http://127.0.0.1:11434/api/tags", timeout=3)
+        self.assertTrue(status["installed"])
+        self.assertEqual(status["digest"], "abc")
+
+    def test_status_distinguishes_wrong_version_from_invalid_model_list(self):
+        with patch("urllib.request.urlopen", return_value=self.mock_response(b'{"models":[{"name":"demo:3b"}]}')):
+            self.assertFalse(OllamaProvider(model="demo:7b").status()["installed"])
+        with patch("urllib.request.urlopen", return_value=self.mock_response(b'{"models":"demo:7b"}')):
+            with self.assertRaises(ProviderError):
+                OllamaProvider(model="demo:7b").status()
+
     def test_request_sends_schema_business_rules_and_nonstreaming_chat(self):
         raw = json.dumps({"message": {"content": plan_json()}}).encode()
         response = self.mock_response(raw)
@@ -163,6 +190,20 @@ class OllamaProviderTests(unittest.TestCase):
         self.assertEqual(plan.sql, "SELECT COUNT(*) AS order_count FROM orders")
         response.read.assert_called_once_with(100001)
         response.__exit__.assert_called_once()
+
+    def test_review_request_sends_the_plan_and_diagnostic_without_database_rows(self):
+        first = parse_plan(plan_json(sql="SELECT COUNT(order_id) FROM orders"))
+        raw = json.dumps({"message": {"content": plan_json()}}).encode()
+        with patch("urllib.request.urlopen", return_value=self.mock_response(raw)) as urlopen:
+            final = OllamaProvider().repair("How many orders?", first, "no such column: order_id")
+        messages = json.loads(urlopen.call_args.args[0].data)["messages"]
+        self.assertEqual([m["role"] for m in messages], ["system", "user", "assistant", "user"])
+        self.assertEqual(messages[1]["content"], "How many orders?")
+        self.assertEqual(json.loads(messages[2]["content"]), {
+            "sql": first.sql, "explanation": first.explanation, "chart": None,
+        })
+        self.assertIn("no such column: order_id", messages[3]["content"])
+        self.assertEqual(final.sql, "SELECT COUNT(*) AS order_count FROM orders")
 
     def test_unavailable_service_and_timeout_become_provider_errors(self):
         failures = [urllib.error.URLError("connection refused"), TimeoutError("timed out"), OSError("unreachable")]

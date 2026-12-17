@@ -1,9 +1,10 @@
 """Application orchestration, independent of HTTP and model implementation."""
 
 from pathlib import Path
+import re
 import time
 
-from .database import execute_readonly, initialize_database
+from .database import ColumnError, execute_readonly, initialize_database
 from .dataset import BUSINESS_RULES, TABLES
 from .examples import EXAMPLES
 from .providers import OllamaProvider, RecordedProvider
@@ -15,6 +16,35 @@ SAFETY = {"read_only": True, "row_limit": 100, "execution_budget_ms": 750}
 
 class InputError(ValueError):
     pass
+
+
+def review_result(question, sql, result):
+    """Conservative hints for a second look, never an authorization or scoring rule."""
+    # Only flag an explicit request for one overall value. Grouped averages are legitimate.
+    if not re.search(r"\b(?:one|single) (?:number|count|value|figure)\b", question, re.I):
+        return None
+    if re.search(r"\b(?:each|per (?:month|year|country|customer|category|product|status)|grouped by)\b", question, re.I):
+        return None
+    if len(result.columns) != 1 or len(result.rows) != 1:
+        return ("The request specifies a single value but the query returned multiple cells or no rows. "
+                "For a count of qualifying groups, put GROUP BY and HAVING in a subquery "
+                "and SELECT COUNT(*) from that subquery.")
+    in_pln = re.search(r"\bPLN\b", question, re.I) and re.search(r"\b(?:unit_)?price_cents\b", sql, re.I)
+    if in_pln and not re.search(r"\b(?:100(?:\.0+)?|0\.01)\b", sql):
+        return ("The price is stored in integer grosz. Check the units. Convert to PLN by "
+                "dividing by 100.0 and avoid integer division. Round the final result to two decimals.")
+    if not re.search(r"\b(?:mean|average)\b", question, re.I):
+        return None
+    # A currency conversion alone cannot turn a sum into a mean. Leave unfamiliar
+    # expressions alone and show the model both the original query and the concern.
+    expression = re.sub(r"/\s*100(?:\.0+)?\b", "", sql)
+    if (re.search(r"\bSUM\s*\(", sql, re.I) and "/" not in expression
+            and not re.search(r"\b(?:AVG|COUNT)\s*\(", sql, re.I)):
+        hint = "The request asks for a mean. SUM alone gives a total. Use AVG of the requested unit."
+        if in_pln:
+            hint += " Keep the currency conversion. Divide the average in grosz by 100.0 before rounding to two decimals."
+        return hint
+    return None
 
 
 class Application:
@@ -60,9 +90,33 @@ class Application:
         started = time.perf_counter()
         provider = self.providers[selected_mode]
         plan = provider.generate(question.strip())
+        planning_time = time.perf_counter() - started
         result = {"columns": [], "rows": [], "row_count": 0, "truncated": False}
-        if plan.sql is not None:
-            result = execute_readonly(self.database, plan.sql).as_dict()
+        correction = None
+        warning = None
+        for attempt in range(2):
+            if plan.sql is None:
+                break
+            problem = None
+            try:
+                table = execute_readonly(self.database, plan.sql)
+            except ColumnError as exc:
+                if selected_mode != "ollama" or attempt:
+                    raise
+                problem = str(exc)
+            else:
+                if selected_mode == "ollama":
+                    problem = review_result(question, plan.sql, table)
+                if not problem or attempt:
+                    warning = problem
+                    result = table.as_dict()
+                    break
+            # Only a column error or a consistency hint can reach this point.
+            # Do not send query results to the model. Recheck the new SQL from scratch.
+            correction = {"sql": plan.sql, "error": problem}
+            retry_started = time.perf_counter()
+            plan = provider.repair(question.strip(), plan, problem)
+            planning_time += time.perf_counter() - retry_started
         chart = plan.chart
         if chart and (chart["label"] not in result["columns"] or chart["value"] not in result["columns"]):
             # The result is still useful if a model makes a mistake in optional chart metadata.
@@ -70,6 +124,8 @@ class Application:
         return {
             "status": "ok" if plan.sql is not None else "refused", "question": question.strip(),
             "mode": selected_mode, "model": provider.model, "sql": plan.sql,
-            "explanation": plan.explanation, **result, "chart": chart,
-            "elapsed_ms": round((time.perf_counter() - started) * 1000, 2), "safety": dict(SAFETY),
+            "explanation": plan.explanation, "reason": plan.reason, **result, "chart": chart,
+            "elapsed_ms": round((time.perf_counter() - started) * 1000, 2),
+            "planning_ms": round(planning_time * 1000, 2), "correction": correction, "warning": warning,
+            "safety": dict(SAFETY),
         }

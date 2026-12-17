@@ -22,6 +22,8 @@ class HttpIntegrationTests(unittest.TestCase):
         cls.database = Path(cls.directory.name) / "shop.db"
         cls.application = Application(cls.database)
         cls.server = make_server(cls.application, 0)
+        # Keep test output readable without suppressing server exceptions.
+        cls.server.RequestHandlerClass.log_request = lambda *args, **kwargs: None
         cls.port = cls.server.server_port
         cls.thread = threading.Thread(
             target=cls.server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
@@ -71,6 +73,17 @@ class HttpIntegrationTests(unittest.TestCase):
         status, payload, _ = self.request("GET", "/api/health")
         self.assertEqual(status, 200)
         self.assertEqual(payload, {"status": "ok", "mode": "recorded", "model": None})
+
+    def test_model_check_is_explicit_and_never_blocks_recorded_queries(self):
+        fake = Mock()
+        fake.status.side_effect = ProviderError("Ollama is offline.")
+        with patch.dict(self.application.providers, {"ollama": fake}):
+            self.assert_error(self.request("GET", "/api/model"), 503, "model_unavailable")
+            status, body, _ = self.request("POST", "/api/query", {"question": "How many orders have each status?"})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["row_count"], 3)
+        fake.status.assert_called_once_with()
+        fake.generate.assert_not_called()
 
     def test_catalog_contains_reproducible_dataset_and_demonstration_questions(self):
         status, payload, _ = self.request("GET", "/api/catalog")
@@ -214,7 +227,112 @@ class HttpIntegrationTests(unittest.TestCase):
         with patch.dict(self.application.providers, {"ollama": fake}):
             response = self.request("POST", "/api/query", {"question": "Delete all orders", "mode": "ollama"})
         self.assert_error(response, 422, "query_rejected")
+        fake.repair.assert_not_called()
         self.assertEqual(execute_readonly(self.database, "SELECT COUNT(*) FROM orders").rows, initial_count)
+
+    def test_live_column_correction_exposes_both_attempts(self):
+        fake = Mock(model="test-model")
+        first = Plan("SELECT COUNT(order_id) FROM orders", "Count orders.")
+        fake.generate.return_value = first
+        fake.repair.return_value = Plan("SELECT COUNT(id) FROM orders", "Count orders.")
+        with patch.dict(self.application.providers, {"ollama": fake}):
+            status, body, _ = self.request("POST", "/api/query", {"question": "Count orders", "mode": "ollama"})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["rows"], [[264]])
+        self.assertEqual(body["correction"]["sql"], first.sql)
+        self.assertIn("no such column", body["correction"]["error"])
+        fake.repair.assert_called_once_with("Count orders", first, body["correction"]["error"])
+
+    def test_one_count_is_corrected_when_groups_are_returned(self):
+        fake = Mock(model="test-model")
+        first = Plan("SELECT COUNT(*) FROM orders GROUP BY status", "Count orders by status.")
+        fake.generate.return_value = first
+        fake.repair.return_value = Plan("SELECT COUNT(DISTINCT status) FROM orders", "Count statuses.")
+        question = "How many order statuses exist? Give one count."
+        with patch.dict(self.application.providers, {"ollama": fake}):
+            status, body, _ = self.request("POST", "/api/query", {"question": question, "mode": "ollama"})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["rows"], [[3]])
+        self.assertIn("single value", body["correction"]["error"])
+        self.assertIsNone(body["warning"])
+        fake.repair.assert_called_once_with(question, first, body["correction"]["error"])
+
+    def test_currency_conversion_does_not_make_a_sum_an_average(self):
+        fake = Mock(model="test-model")
+        fake.generate.return_value = Plan("SELECT SUM(unit_price_cents) / 100.0 FROM order_items", "Total.")
+        fake.repair.return_value = Plan("SELECT AVG(unit_price_cents) / 100.0 FROM order_items", "Average.")
+        question = "What is the average unit price in PLN across lines? Return one number."
+        with patch.dict(self.application.providers, {"ollama": fake}):
+            status, body, _ = self.request("POST", "/api/query", {"question": question, "mode": "ollama"})
+        self.assertEqual(status, 200)
+        self.assertIn("SUM", body["correction"]["error"])
+        self.assertIn("100.0", body["correction"]["error"])
+        self.assertEqual(body["sql"], fake.repair.return_value.sql)
+        self.assertIsNone(body["warning"])
+        fake.repair.assert_called_once()
+
+    def test_missing_currency_conversion_after_review_remains_visible(self):
+        fake = Mock(model="test-model")
+        fake.generate.return_value = Plan("SELECT SUM(unit_price_cents) / 100.0 FROM order_items", "Total.")
+        fake.repair.return_value = Plan("SELECT AVG(unit_price_cents) FROM order_items", "Mean in grosz.")
+        question = "What is the mean unit price in PLN? Give a single value."
+        with patch.dict(self.application.providers, {"ollama": fake}):
+            status, body, _ = self.request("POST", "/api/query", {"question": question, "mode": "ollama"})
+        self.assertEqual(status, 200)
+        self.assertIn("grosz", body["warning"])
+        fake.repair.assert_called_once()
+
+    def test_correct_totals_averages_and_grouped_answers_do_not_trigger_review(self):
+        for question, sql in [
+            ("Give the total as one number.", "SELECT SUM(quantity) FROM order_items"),
+            ("Show the total in PLN as one number.", "SELECT SUM(quantity * unit_price_cents) * 0.01 FROM order_items"),
+            ("Show one value in grosz.", "SELECT SUM(quantity * unit_price_cents) FROM order_items"),
+            ("Return the mean quantity as one value.", "SELECT SUM(quantity) * 1.0 / COUNT(*) FROM order_items"),
+            ("Give one count for each status.", "SELECT status, COUNT(*) FROM orders GROUP BY status"),
+            ("Give one value per country.", "SELECT country, COUNT(*) FROM customers GROUP BY country"),
+            ("Average quantity by product?", "SELECT product_id, AVG(quantity) FROM order_items GROUP BY product_id"),
+        ]:
+            with self.subTest(question=question):
+                fake = Mock(model="test-model")
+                fake.generate.return_value = Plan(sql, "Answer.")
+                with patch.dict(self.application.providers, {"ollama": fake}):
+                    status, body, _ = self.request("POST", "/api/query", {"question": question, "mode": "ollama"})
+                self.assertEqual(status, 200)
+                self.assertIsNone(body["correction"])
+                self.assertIsNone(body["warning"])
+                fake.repair.assert_not_called()
+
+    def test_repeated_mismatch_warns_without_a_third_attempt(self):
+        fake = Mock(model="test-model")
+        fake.generate.return_value = Plan("SELECT status FROM orders GROUP BY status", "List statuses.")
+        fake.repair.return_value = fake.generate.return_value
+        with patch.dict(self.application.providers, {"ollama": fake}):
+            status, body, _ = self.request("POST", "/api/query", {"question": "Give one count.", "mode": "ollama"})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["row_count"], 3)
+        self.assertEqual(body["warning"], body["correction"]["error"])
+        fake.repair.assert_called_once()
+
+    def test_a_correction_cannot_bypass_authorization_or_retry_again(self):
+        for sql, code in [("DELETE FROM orders", "query_rejected"),
+                          ("SELECT another_missing_column FROM orders", "query_failed")]:
+            with self.subTest(sql=sql):
+                fake = Mock(model="test-model")
+                fake.generate.return_value = Plan("SELECT order_id FROM orders", "List IDs.")
+                fake.repair.return_value = Plan(sql, "Second attempt.")
+                with patch.dict(self.application.providers, {"ollama": fake}):
+                    response = self.request("POST", "/api/query", {"question": "List IDs", "mode": "ollama"})
+                self.assert_error(response, 422, code)
+                fake.repair.assert_called_once()
+
+    def test_reports_only_expose_selected_saved_runs(self):
+        for suite in ("holdout", "challenge"):
+            for stage in ("before", "after"):
+                status, body, _ = self.request("GET", f"/api/reports/{suite}/{stage}")
+                self.assertEqual(status, 200)
+                self.assertEqual(body["suite"], suite)
+                self.assertEqual(body["mode"], "ollama")
+        self.assert_error(self.request("GET", "/api/reports/../data/shop.sqlite3"), 404, "not_found")
 
 
 if __name__ == "__main__":
