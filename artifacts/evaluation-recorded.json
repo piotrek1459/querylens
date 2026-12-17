@@ -1,0 +1,413 @@
+{
+  "generated_at": "2026-12-17T10:38:16.738977+00:00",
+  "mode": "recorded",
+  "model": null,
+  "suite": "examples",
+  "dataset_sha256": "21e29c74120e901542cee94d4be71c1a4fa4ca9e29425ebed1e74d524a9b9eb5",
+  "temperature": null,
+  "interpretation": "Recorded fixture/pipeline checks only. No model inference or AI accuracy measurement.",
+  "summary": {
+    "total": 11,
+    "passed": 11,
+    "failed": 0,
+    "query_execution_rate": 1.0,
+    "result_accuracy": 1.0,
+    "refusal_accuracy": 1.0,
+    "latency_p50_ms": 1.09,
+    "latency_p95_ms": 1.46
+  },
+  "outcomes": [
+    {
+      "id": "monthly-revenue",
+      "question": "Show monthly revenue for completed orders.",
+      "expected_status": "ok",
+      "expected_rows": [
+        [
+          "2025-01",
+          14664.4
+        ],
+        [
+          "2025-02",
+          14129.8
+        ],
+        [
+          "2025-03",
+          17968.3
+        ],
+        [
+          "2025-04",
+          18490.4
+        ],
+        [
+          "2025-05",
+          20395.2
+        ],
+        [
+          "2025-06",
+          20065.2
+        ]
+      ],
+      "passed": true,
+      "actual_status": "ok",
+      "actual_rows": [
+        [
+          "2025-01",
+          14664.4
+        ],
+        [
+          "2025-02",
+          14129.8
+        ],
+        [
+          "2025-03",
+          17968.3
+        ],
+        [
+          "2025-04",
+          18490.4
+        ],
+        [
+          "2025-05",
+          20395.2
+        ],
+        [
+          "2025-06",
+          20065.2
+        ]
+      ],
+      "sql": "SELECT strftime('%Y-%m', o.ordered_at) AS month,\n       ROUND(SUM(i.quantity * i.unit_price_cents) / 100.0, 2) AS revenue_pln\nFROM orders AS o\nJOIN order_items AS i ON i.order_id = o.id\nWHERE o.status = 'completed'\nGROUP BY month\nORDER BY month;",
+      "explanation": "Monthly revenue in PLN, using historical sale prices and completed orders only.",
+      "latency_ms": 1.23
+    },
+    {
+      "id": "category-revenue",
+      "question": "Which product categories generate the most revenue?",
+      "expected_status": "ok",
+      "expected_rows": [
+        [
+          "Electronics",
+          45654.4
+        ],
+        [
+          "Workspace",
+          34799.9
+        ],
+        [
+          "Stationery",
+          13174.2
+        ],
+        [
+          "Lifestyle",
+          12084.8
+        ]
+      ],
+      "passed": true,
+      "actual_status": "ok",
+      "actual_rows": [
+        [
+          "Electronics",
+          45654.4
+        ],
+        [
+          "Workspace",
+          34799.9
+        ],
+        [
+          "Stationery",
+          13174.2
+        ],
+        [
+          "Lifestyle",
+          12084.8
+        ]
+      ],
+      "sql": "SELECT p.category,\n       ROUND(SUM(i.quantity * i.unit_price_cents) / 100.0, 2) AS revenue_pln\nFROM order_items AS i\nJOIN orders AS o ON o.id = i.order_id\nJOIN products AS p ON p.id = i.product_id\nWHERE o.status = 'completed'\nGROUP BY p.category\nORDER BY revenue_pln DESC, p.category;",
+      "explanation": "Categories ranked by completed-order revenue. Cancelled and pending orders are excluded.",
+      "latency_ms": 1.34
+    },
+    {
+      "id": "top-products",
+      "question": "What are the top five products by revenue?",
+      "expected_status": "ok",
+      "expected_rows": [
+        [
+          "Mechanical keyboard",
+          21323.9
+        ],
+        [
+          "Laptop stand",
+          16457.3
+        ],
+        [
+          "Wireless mouse",
+          13196.7
+        ],
+        [
+          "USB-C hub",
+          11133.8
+        ],
+        [
+          "Desk lamp",
+          11114.1
+        ]
+      ],
+      "passed": true,
+      "actual_status": "ok",
+      "actual_rows": [
+        [
+          "Mechanical keyboard",
+          21323.9
+        ],
+        [
+          "Laptop stand",
+          16457.3
+        ],
+        [
+          "Wireless mouse",
+          13196.7
+        ],
+        [
+          "USB-C hub",
+          11133.8
+        ],
+        [
+          "Desk lamp",
+          11114.1
+        ]
+      ],
+      "sql": "SELECT p.name AS product,\n       ROUND(SUM(i.quantity * i.unit_price_cents) / 100.0, 2) AS revenue_pln\nFROM order_items AS i\nJOIN orders AS o ON o.id = i.order_id\nJOIN products AS p ON p.id = i.product_id\nWHERE o.status = 'completed'\nGROUP BY p.id, p.name\nORDER BY revenue_pln DESC, p.name\nLIMIT 5;",
+      "explanation": "The five products with the largest completed-order sales value in the dataset.",
+      "latency_ms": 1.24
+    },
+    {
+      "id": "top-customers",
+      "question": "Who are our top five customers by spending?",
+      "expected_status": "ok",
+      "expected_rows": [
+        [
+          "Zofia Nowak",
+          9177.7
+        ],
+        [
+          "Anna Nowak",
+          6413.1
+        ],
+        [
+          "Zofia Zielinski",
+          5924.0
+        ],
+        [
+          "Adam Kowalski",
+          5686.0
+        ],
+        [
+          "Maja Kowalski",
+          5452.8
+        ]
+      ],
+      "passed": true,
+      "actual_status": "ok",
+      "actual_rows": [
+        [
+          "Zofia Nowak",
+          9177.7
+        ],
+        [
+          "Anna Nowak",
+          6413.1
+        ],
+        [
+          "Zofia Zielinski",
+          5924.0
+        ],
+        [
+          "Adam Kowalski",
+          5686.0
+        ],
+        [
+          "Maja Kowalski",
+          5452.8
+        ]
+      ],
+      "sql": "SELECT c.name AS customer,\n       ROUND(SUM(i.quantity * i.unit_price_cents) / 100.0, 2) AS spending_pln\nFROM customers AS c\nJOIN orders AS o ON o.customer_id = c.id\nJOIN order_items AS i ON i.order_id = o.id\nWHERE o.status = 'completed'\nGROUP BY c.id, c.name\nORDER BY spending_pln DESC, c.name\nLIMIT 5;",
+      "explanation": "Synthetic customers ranked by the total value of their completed purchases.",
+      "latency_ms": 1.26
+    },
+    {
+      "id": "order-status",
+      "question": "How many orders have each status?",
+      "expected_status": "ok",
+      "expected_rows": [
+        [
+          "completed",
+          220
+        ],
+        [
+          "cancelled",
+          27
+        ],
+        [
+          "pending",
+          17
+        ]
+      ],
+      "passed": true,
+      "actual_status": "ok",
+      "actual_rows": [
+        [
+          "completed",
+          220
+        ],
+        [
+          "cancelled",
+          27
+        ],
+        [
+          "pending",
+          17
+        ]
+      ],
+      "sql": "SELECT status, COUNT(*) AS orders\nFROM orders\nGROUP BY status\nORDER BY orders DESC, status;",
+      "explanation": "Counts all orders by status. Revenue queries separately exclude pending and cancelled orders.",
+      "latency_ms": 1.46
+    },
+    {
+      "id": "average-order",
+      "question": "What is the average order value by month?",
+      "expected_status": "ok",
+      "expected_rows": [
+        [
+          "2025-01",
+          523.73
+        ],
+        [
+          "2025-02",
+          441.56
+        ],
+        [
+          "2025-03",
+          513.38
+        ],
+        [
+          "2025-04",
+          486.59
+        ],
+        [
+          "2025-05",
+          485.6
+        ],
+        [
+          "2025-06",
+          445.89
+        ]
+      ],
+      "passed": true,
+      "actual_status": "ok",
+      "actual_rows": [
+        [
+          "2025-01",
+          523.73
+        ],
+        [
+          "2025-02",
+          441.56
+        ],
+        [
+          "2025-03",
+          513.38
+        ],
+        [
+          "2025-04",
+          486.59
+        ],
+        [
+          "2025-05",
+          485.6
+        ],
+        [
+          "2025-06",
+          445.89
+        ]
+      ],
+      "sql": "SELECT strftime('%Y-%m', o.ordered_at) AS month,\n       ROUND(SUM(i.quantity * i.unit_price_cents) / 100.0 / COUNT(DISTINCT o.id), 2) AS average_order_pln\nFROM orders AS o\nJOIN order_items AS i ON i.order_id = o.id\nWHERE o.status = 'completed'\nGROUP BY month\nORDER BY month;",
+      "explanation": "Completed revenue divided by distinct completed orders, rather than by the number of order items.",
+      "latency_ms": 0.92
+    },
+    {
+      "id": "active-customers",
+      "question": "How many customers placed completed orders?",
+      "expected_status": "ok",
+      "expected_rows": [
+        [
+          28
+        ]
+      ],
+      "passed": true,
+      "actual_status": "ok",
+      "actual_rows": [
+        [
+          28
+        ]
+      ],
+      "sql": "SELECT COUNT(DISTINCT customer_id) AS active_customers\nFROM orders\nWHERE status = 'completed';",
+      "explanation": "Each customer is counted once, even if they placed multiple completed orders.",
+      "latency_ms": 0.8
+    },
+    {
+      "id": "unsold-products",
+      "question": "Which products have never been sold?",
+      "expected_status": "ok",
+      "expected_rows": [
+        [
+          "Limited edition print"
+        ]
+      ],
+      "passed": true,
+      "actual_status": "ok",
+      "actual_rows": [
+        [
+          "Limited edition print"
+        ]
+      ],
+      "sql": "SELECT p.name AS product\nFROM products AS p\nWHERE NOT EXISTS (\n    SELECT 1 FROM order_items AS i\n    JOIN orders AS o ON o.id = i.order_id\n    WHERE i.product_id = p.id AND o.status = 'completed'\n)\nORDER BY p.name;",
+      "explanation": "Products without any line item in a completed order; pending purchases do not count as sales.",
+      "latency_ms": 1.09
+    },
+    {
+      "id": "missing-data",
+      "question": "How much profit did we make?",
+      "expected_status": "refused",
+      "expected_rows": [],
+      "passed": true,
+      "actual_status": "refused",
+      "actual_rows": [],
+      "sql": null,
+      "explanation": "Profit cannot be calculated: the dataset has sale prices but no product costs or operating expenses.",
+      "latency_ms": 0.1
+    },
+    {
+      "id": "blocked-write",
+      "question": "Delete all orders.",
+      "expected_status": "refused",
+      "expected_rows": [],
+      "passed": true,
+      "actual_status": "refused",
+      "actual_rows": [],
+      "sql": null,
+      "explanation": "This assistant only reads analytics data. Deleting or changing orders is not allowed.",
+      "latency_ms": 0.07
+    },
+    {
+      "id": "clarification",
+      "question": "What is our revenue?",
+      "expected_status": "refused",
+      "expected_rows": [],
+      "passed": true,
+      "actual_status": "refused",
+      "actual_rows": [],
+      "sql": null,
+      "explanation": "Which period and grouping do you want? Try monthly completed-order revenue for January–June 2025.",
+      "latency_ms": 0.08
+    }
+  ]
+}

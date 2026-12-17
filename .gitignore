@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
+.env
+data/*.sqlite3
+data/*.sqlite3-*
+artifacts/*.json
+artifacts/*.png
+!artifacts/querylens-desktop.png
+!artifacts/querylens-mobile.png
+!artifacts/evaluation-recorded.json
+artifacts/*.log
