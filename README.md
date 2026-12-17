@@ -1,108 +1,148 @@
 # QueryLens
 
-**Ask a database in plain English. Inspect the SQL. See the answer.**
+**Ask a shop a question in plain English. See the SQL, the chart and the numbers behind the answer.**
 
-A practical AI course project: a language model turns analytics questions into structured SQL plans, a restricted SQLite executor calculates the results, and a browser interface displays tables and charts.
+[Run locally](#run-querylens) · [Try live AI](#use-live-ai) · [Five-minute demo](docs/DEMO.md) · [Slides (PDF)](docs/DEMO_SLIDES.pdf) · [Test results](docs/VALIDATION.md)
 
-The demo uses a fictional Polish shop, with reproducible data for January–June 2025. It shows useful answers, missing-data refusals, clarification requests, and blocked writes.
+QueryLens is an **Artificial Intelligence in Practice** project. A local language model turns a question into SQL. A Python application checks the query, runs it against a fictional shop in SQLite and displays the results.
 
-![QueryLens recorded demo](artifacts/querylens-desktop.png)
+The most interesting question is **“What is the average order value by month?”** The first model run returned PLN 248.55 for January. The correct answer was **PLN 523.73**. Both queries ran successfully. You can inspect the difference in the app.
 
-## Run immediately
+![QueryLens dashboard with monthly revenue, the six returned rows and a choice of recorded or live AI](artifacts/querylens-desktop.png)
 
-Requires **Python 3.10+** with SQLite. The application has **no third-party Python dependencies**.
+## Run QueryLens
+
+You need **Python 3.10+** with SQLite and a browser. The app uses the Python standard library. The recorded demo works offline with no package installation or API key.
+
+**Already have the project?** Open Terminal in the folder containing this README and the `querylens/` directory.
+
+<details>
+<summary>First time on this computer? Get the project from GitHub</summary>
+
+With Git installed and access to the repository, run these two commands.
 
 ```sh
+git clone https://github.com/piotrek1459/querylens.git
 cd querylens
+```
+
+You can also use **Code → Download ZIP** on GitHub, extract it and open a terminal in the extracted folder.
+
+</details>
+
+**1. Start the server.**
+
+```sh
 python3 -m querylens
 ```
 
-Open **http://127.0.0.1:8000**. The first monthly-revenue example runs automatically. Stop with `Ctrl+C`; use `--port 8001` if the default port is occupied.
+**2. Open [http://127.0.0.1:8000](http://127.0.0.1:8000).** Keep the terminal open. The app creates its sample database on first launch. Look for **220 completed orders**, **PLN 105,713.30** in revenue and a six-month chart.
 
-The default **Recorded examples** mode replays curated SQL plans for the listed questions and executes the SQL against the real database. **No AI inference runs in recorded mode.** This makes rehearsals reproducible; it does not demonstrate model quality.
+**3. Click through the demo.** Each example runs as soon as you select it.
 
-## Use a real AI model
-
-Install [Ollama](https://ollama.com/) separately, start its service, and download a model that fits your machine. The default is configurable. See the [live baseline analysis](docs/OLLAMA_BASELINE.md) for measured results with `qwen2.5-coder:7b`.
-
-```sh
-ollama pull qwen2.5-coder:7b
-QUERYLENS_MODE=ollama python3 -m querylens
-```
-
-You can also select **Live AI · Ollama** in the running interface. An unavailable model produces an explicit error; the application never silently substitutes a recording.
-
-| Setting | Default | Purpose |
-| --- | --- | --- |
-| `QUERYLENS_MODE` | `recorded` | Startup mode: `recorded` or `ollama` |
-| `OLLAMA_MODEL` | `qwen2.5-coder:7b` | Installed model name |
-| `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Configured Ollama API address |
-
-Live mode sends your question, schema, and business rules to that configured service. The adapter uses [Ollama's chat API](https://docs.ollama.com/api/chat) with nonstreaming, structured JSON output. There is no model training in this project.
-
-## What to demonstrate
-
-1. **“Show monthly revenue for completed orders.”** Show the chart, table, and SQL.
-2. **“Which product categories generate the most revenue?”** Explain the joins and aggregation.
-3. **“How much profit did we make?”** Explain why revenue data cannot establish profit.
-4. **“Delete all orders.”** Show the refusal and the independent executor safety tests.
-5. Show the evaluation report and distinguish application checks from live AI accuracy.
-
-Use the [five-minute presentation guide](docs/DEMO.md), [project proposal](docs/PROJECT_PROPOSAL.md), and [report template](docs/REPORT_TEMPLATE.md). If you want a different direction, see the [topic comparison](docs/TOPIC_OPTIONS.md).
-
-## Tests and evaluation
-
-```sh
-python3 -m unittest discover -s tests -v
-python3 -m querylens.evaluate --mode recorded --output artifacts/evaluation-recorded.json
-python3 -m querylens.evaluate --mode ollama --output artifacts/evaluation-ollama.json
-```
-
-Application tests run without Ollama. They exercise independently hand-calculated SQL results, historical prices, average-order calculations, restricted operations, bounded execution, malformed model responses, and real local HTTP requests.
-
-The completed local validation passed **79 tests**, **11 recorded benchmark cases**, and the Chrome browser checks. The initial live Ollama run passed **10 of 11 holdout cases**, including **7 of 8 analytics answers**. See [validation evidence and limits](docs/VALIDATION.md) and the [original live report](artifacts/evaluation-ollama.json).
-
-The evaluator compares executed rows with frozen expectations in `data/benchmark.json`, independently computed using Python aggregation. It checks dataset identity first and rejects truncated results. There are 11 example cases and 11 separate paraphrase cases. Recorded mode defaults to `--suite examples`; Ollama defaults to `--suite holdout`. Results include execution rate, result accuracy, refusal behavior, and latency. A failing case makes the command exit nonzero.
-
-**Recorded results are pipeline checks, not AI accuracy.** Live-model performance must be measured on your installed model. The benchmark is small; refusal explanation quality also needs manual review.
-
-Optional browser checks use **Node 22+ and an existing Chrome/Chromium installation**, without npm packages. Keep the application running in another terminal:
-
-```sh
-node scripts/browser_smoke.mjs
-```
-
-Set `CHROME_PATH` if Chrome is installed elsewhere, or `QUERYLENS_URL` for a different port. The script checks actual browser interactions, mobile layout, mode disclosure, refusal/error states, and CSP errors, then saves desktop/mobile screenshots under `artifacts/`. Its model-unavailable response is simulated in the browser; it does not test model inference.
-
-## Understand the design
-
-```text
-Question + schema + business rules
-                |
-       Ollama / recorded planner
-                |
-       Strict JSON plan parser
-                |
-      Restricted SQLite executor
-                |
-       Actual rows -> table/chart
-```
-
-The model proposes SQL; the executor enforces access independently. SQL safety uses a read-only database connection, `query_only`, an allowlist enforced by [SQLite's authorizer](https://www.sqlite.org/c3ref/set_authorizer.html), a work/time budget, and a result-row cap. A prompt or SQL prefix check cannot provide those guarantees. The [Python sqlite3 reference](https://docs.python.org/3/library/sqlite3.html) explains the authorizer and progress-handler interfaces.
-
-Revenue uses historical item prices and **completed orders only**. Prices are stored as integer grosz; divide by 100 for PLN. Average order value divides completed revenue by **distinct completed orders**, which prevents a join from accidentally counting line items as orders.
-
-| Location | Responsibility |
+| Choose | What to look for |
 | --- | --- |
-| `querylens/providers.py` | Model API, recorded examples, strict output parsing |
-| `querylens/database.py` | Restricted execution and resource lifecycle |
-| `querylens/service.py` | Question-to-result orchestration |
-| `querylens/server.py` | Local HTTP API and static assets |
-| `querylens/static/` | Browser interface, charts, tables, CSV export |
-| `querylens/dataset.py` | Reproducible synthetic data and domain rules |
-| `querylens/evaluate.py` | Result-based benchmark and JSON reports |
-| `tests/` | Database, provider, HTTP, and evaluation regressions |
+| **SQL query** | The filter `status = 'completed'` explains which orders count. |
+| **Average order value** | January is PLN 523.73. Open **SQL query** to see how each order gets counted once. |
+| **Demo guide → Ask about profit** | Sales prices alone cannot establish profit. The shop has no cost records. |
+| **Model results → Original questions** | Expand the question beginning “Give the mean completed basket value” to compare actual SQL and results before and after the upgrade. |
 
-The database is created once at `data/shop.sqlite3`; existing files are preserved. To try a fresh dataset without changing an existing file, pass `--database data/fresh.sqlite3` to the server or evaluator. If you intentionally change the seed, `python3 scripts/build_benchmark.py` rebuilds expectations; review the fixture changes rather than regenerating expected answers to hide a failure.
+Press **Ctrl+C** in the terminal to stop. If port 8000 is busy, start with `python3 -m querylens --port 8001` and open [port 8001](http://127.0.0.1:8001).
 
-This is a loopback-only coursework application with synthetic data. It is not a production service or a sandbox for arbitrary databases. Read-only access does not establish semantic correctness or data confidentiality; the live benchmark is what exposes incorrect interpretations.
+## Use live AI
+
+| Mode | What happens | Best use |
+| --- | --- | --- |
+| **Recorded examples** | The 11 listed questions use saved plans. SQLite executes the SQL each time. No model runs. | Rehearsal, offline demos and software checks |
+| **Live AI · Ollama** | A pretrained model generates a fresh plan from the question, schema and shop rules. | Your own wording, live demonstrations and model evaluation |
+
+1. Install and open [Ollama](https://ollama.com/download) if needed. Leave QueryLens running.
+2. In a **second terminal**, download the default model once. If it already appears in `ollama list`, skip the download.
+
+   ```sh
+   ollama pull qwen2.5-coder:7b
+   ```
+
+3. In the app, change **Recorded examples** to **Live AI · Ollama**. Look for **qwen2.5-coder:7b installed**. If the check fails, open Ollama and click **Check again**.
+4. Type the question below and press **Ask QueryLens** or **⌘/Ctrl + Enter**.
+
+   > For completed orders placed in February 2025, return the average order value in PLN as one number.
+
+   The expected answer is **PLN 441.56**. Check **SQL query** for a February filter and a distinct order count. The first request can take longer while the model loads.
+
+The model runs locally by default. If Ollama is unavailable, the app shows an error. You can switch back to recorded examples at any time.
+
+<details>
+<summary>Startup options and data settings</summary>
+
+| Option | Default | Use |
+| --- | --- | --- |
+| `--mode ollama` or `QUERYLENS_MODE=ollama` | `recorded` | Open directly in live mode |
+| `OLLAMA_MODEL` | `qwen2.5-coder:7b` | Choose an installed model that supports structured responses |
+| `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Choose where questions, schema, rules and any correction request are sent |
+| `--database data/fresh.sqlite3` | `data/shop.sqlite3` | Create a separate demo database if the chosen file is absent |
+
+Existing database files are preserved. The demo uses fictional records from January through June 2025. Keep it on your own machine and use the provided dataset.
+
+</details>
+
+## What changed in the upgrade?
+
+The prompt now shows how two baskets can contain three item lines. The assistant can also review a missing column or a suspicious single-value answer **once**. Open **SQL query → First attempt and reason for review** when a correction occurs. Both attempts face the same read-only restrictions.
+
+| Saved live run with `qwen2.5-coder:7b` | Cases passed | Correct analytics answers | Median time per request |
+| --- | ---: | ---: | ---: |
+| [Original questions](artifacts/holdout-after.json) | [10/11](artifacts/evaluation-ollama.json) → **11/11** | 7/8 → **8/8** | 8.85 s → 11.63 s |
+| [New questions](artifacts/challenge-after.json) | [4/8](artifacts/challenge-before.json) → **8/8** | 2/6 → **6/6** | 9.79 s → 15.19 s |
+
+Each total includes cases where the assistant should withhold SQL. Two answers on the new set needed a second attempt. These small sets guided development, so the scores show progress on known questions. [See the method, trade-offs and limits](docs/VALIDATION.md).
+
+<details>
+<summary>See the comparison screen and understand the January error</summary>
+
+![Saved Ollama runs compared with the reference result and generated SQL](artifacts/querylens-results.png)
+
+January had **28 completed orders** containing **59 item lines**. The first model query averaged all 59 lines. The upgraded query divides the same revenue by the number of distinct orders.
+
+| Calculation | January |
+| --- | ---: |
+| PLN 14,664.40 ÷ 59 item lines | PLN 248.55 per line |
+| PLN 14,664.40 ÷ 28 orders | **PLN 523.73 per order** |
+
+[Inspect the original SQL and corrected calculation](docs/OLLAMA_BASELINE.md)
+
+</details>
+
+## Run the tests
+
+From the project directory, run the two commands below. They work with the server stopped and Ollama closed.
+
+```sh
+python3 -m unittest discover -s tests -q
+python3 -m querylens.evaluate --mode recorded
+```
+
+The verified run passed **95 automated tests** and **11 recorded examples**. To measure your own model, open Ollama and run each command separately.
+
+```sh
+python3 -m querylens.evaluate --mode ollama --suite holdout --output artifacts/my-holdout.json
+python3 -m querylens.evaluate --mode ollama --suite challenge --output artifacts/my-challenge.json
+```
+
+Allow a few minutes. The evaluator prints each result as it finishes. A failed case returns exit code 1 and remains in the JSON report for inspection. The `my-*.json` files leave the published comparisons intact. [Browser checks and scoring details](docs/VALIDATION.md#repeat-the-checks)
+
+## How it works
+
+1. **Plan** · [The provider](querylens/providers.py) asks Ollama for a structured SQL plan or a reason to withhold SQL.
+2. **Restrict** · [The executor](querylens/database.py) opens SQLite read-only and allows selected operations on four tables. It limits work, checks a 750 ms time budget and returns at most 100 rows.
+3. **Review** · [The service](querylens/service.py) can send the proposed plan and a diagnostic back to the model once. Result rows stay in the application.
+4. **Inspect** · [The browser](querylens/static/) shows the rows, chart when available, SQL, timing and a CSV download. [The evaluator](querylens/evaluate.py) compares results with [independent Python calculations](scripts/build_benchmark.py).
+
+A query can be safe to run and still answer the wrong question. QueryLens is designed for local coursework with synthetic data. Real customer data would need additional access controls and privacy review.
+
+## Presentation files
+
+- [Five-minute walkthrough](docs/DEMO.md) with exact clicks, speaking notes, expected values and an offline fallback.
+- [Slides for presenting offline](docs/DEMO_SLIDES.pdf) and [editable HTML](docs/DEMO_SLIDES.html).
+- [Project proposal](docs/PROJECT_PROPOSAL.md) and [course report template](docs/REPORT_TEMPLATE.md).
+- [Experiment results](docs/VALIDATION.md), [baseline failure analysis](docs/OLLAMA_BASELINE.md) and [mobile preview](artifacts/querylens-mobile.png).

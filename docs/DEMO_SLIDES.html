@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QueryLens | Artificial Intelligence in Practice</title>
+  <style>
+    :root {
+      --ink: #131f36;
+      --muted: #4a607d;
+      --purple: #5b42d4;
+      --green: #086c56;
+      --rule: #d7dfee;
+      --paper: #f7f8fc;
+    }
+    * { box-sizing: border-box }
+    body {
+      margin: 0;
+      background: #0c1425;
+      font: 24px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+    h1, h2, h3, p, figure, ul, pre { margin: 0 }
+    h1, h2, h3 { line-height: 1.07; letter-spacing: -.035em }
+    h1 { font-size: 74px; line-height: 1.04 }
+    h2 { font-size: 54px }
+    h3 { font-size: 28px }
+    p { color: var(--muted) }
+    b { font-weight: 720 }
+    .slide {
+      width: 1280px;
+      height: 720px;
+      padding: 48px 68px 42px;
+      margin: auto;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: var(--paper);
+    }
+    .dark {
+      color: white;
+      background: radial-gradient(800px 800px at 91% 56%, #303665, transparent), #111c31;
+    }
+    .dark p { color: #c5d1e4 }
+    header, footer, .row, .brand { display: flex; align-items: center; justify-content: space-between }
+    header { color: var(--muted) }
+    .dark header, .dark footer { color: #bcc9e1 }
+    .brand { gap: 16px; font-size: 27px; font-weight: 750; letter-spacing: -.04em; color: var(--ink) }
+    .dark .brand { color: white }
+    .mark { position: relative; display: inline-block; height: 32px; width: 36px }
+    .mark::before, .mark::after {
+      content: ""; position: absolute; width: 22px; height: 22px; border-radius: 7px;
+      background: #8062ee; border: 2px solid #aa99ff;
+    }
+    .mark::after { top: 6px; left: 9px; background: #aa99ff61; border-color: #b6a8ff }
+    .overline, header > span, .tag {
+      font-weight: 680; text-transform: uppercase; letter-spacing: .12em; font-size: 16px;
+    }
+    .overline { color: var(--purple) }
+    .dark .overline { color: #b7aaff }
+    footer { border-top: 1px solid var(--rule); padding-top: 18px; color: var(--muted); font-size: 18px }
+    .dark footer { border-color: #44536e }
+    .panel { background: white; border: 1px solid var(--rule); border-radius: 22px; padding: 30px 34px }
+    .sub { margin-top: 16px; max-width: 1080px; font-size: 25px }
+    .opening { width: 640px }
+    .opening h1 { margin: 22px 0 28px }
+    .opening p { font-size: 27px; max-width: 600px }
+    .slips { width: 415px; display: grid; gap: 22px }
+    .slip { background: white; padding: 26px 34px; border-radius: 16px; color: var(--ink) }
+    .slip:last-child { background: #e8e4ff; color: #452db1 }
+    .slip strong { display: block; font-size: 53px; letter-spacing: -.04em; margin-top: 8px }
+    .slip .overline { display: block; color: currentColor; padding-bottom: 14px; border-bottom: 2px dashed #aaafc8 }
+    .chart { width: 635px }
+    figcaption { display: flex; align-items: baseline; justify-content: space-between; font-size: 19px; color: var(--muted) }
+    figcaption b { font-size: 33px; color: var(--ink); letter-spacing: -.03em }
+    svg { display: block; width: 100%; margin-top: 10px }
+    svg text { fill: #51617b; font-size: 17px }
+    .steps { width: 464px; display: grid; gap: 23px }
+    .step { display: grid; grid-template-columns: 44px auto; gap: 16px }
+    .step > b { background: #e7e2ff; border-radius: 50%; text-align: center; line-height: 44px; height: 44px; color: #5431c0 }
+    .step p { font-size: 21px; margin-top: 7px }
+    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 26px }
+    .metric { font-size: 54px; letter-spacing: -.04em; font-weight: 730; margin: 8px 0 }
+    .good { color: var(--green) }
+    .correct { background: #ecfaf5; border-color: #b7dfd1 }
+    .correct .overline { color: var(--green) }
+    .formula { font-size: 23px }
+    pre { background: #16233c; color: white; font: 21px/1.5 Menlo, Consolas, monospace; border-radius: 15px; padding: 22px 30px }
+    pre b { color: #93ebca }
+    .decision { display: grid; grid-template-columns: 430px 165px 1fr; gap: 30px; align-items: center; padding: 26px 0; border-top: 1px solid var(--rule) }
+    .decision h3 { font-size: 26px; line-height: 1.28 }
+    .decision p { font-size: 22px }
+    .tag { justify-self: start; font-size: 15px; letter-spacing: .065em; padding: 9px 14px; border-radius: 8px; background: #e8e3ff; color: #4936b5 }
+    .tag.amber { background: #ffeed9; color: #8d410e }
+    .tag.green { background: #d6f4ea; color: var(--green) }
+    .score { background: #ffffff0c; border-color: #53607e; padding: 29px 32px }
+    .score h3 { margin-bottom: 24px }
+    .bar { display: grid; grid-template-columns: 74px 1fr 86px; gap: 15px; align-items: center; margin: 14px 0; font-size: 21px }
+    .bar b { text-align: right }
+    .bar span { display: block; height: 16px; background: #ffffff24; border-radius: 6px }
+    .bar i { display: block; height: 100%; border-radius: 6px; background: #b7a8ff }
+    .bar.after i { background: #75e1c0 }
+    .bar.after { color: #8bedd0 }
+    .score p { font-size: 20px; margin-top: 25px }
+    nav { display: none }
+    @media screen {
+      html, body { height: 100% }
+      .ready { overflow: hidden }
+      .ready main { position: absolute; width: 1280px; height: 720px; top: calc(50% - 27px); left: 50%; transform: translate(-50%, -50%) scale(var(--scale)); }
+      .ready .slide:not(.current) { display: none }
+      .ready nav { display: flex; position: fixed; bottom: 8px; left: 0; width: 100%; gap: 18px; align-items: center; justify-content: center; font-size: 15px; color: #bdcbe5 }
+      button { cursor: pointer; color: white; background: #273451; border: 1px solid #536281; border-radius: 8px; padding: 7px 14px; font: inherit }
+      button:disabled { opacity: .4; cursor: default }
+      button:focus-visible { outline: 3px solid #a48aff }
+    }
+    @page { size: 1280px 720px; margin: 0 }
+    @media print {
+      body { -webkit-print-color-adjust: exact; print-color-adjust: exact }
+      .slide { break-after: page; break-inside: avoid }
+      .slide:last-child { break-after: auto }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <section class="slide dark current" aria-labelledby="s1">
+    <header><div class="brand"><i class="mark"></i>QueryLens</div><span>Artificial Intelligence in Practice</span></header>
+    <div class="row">
+      <div class="opening">
+        <div class="overline">A local AI assistant for shop data</div>
+        <h1 id="s1">What was the average order worth in January?</h1>
+        <p>Two SQL queries ran successfully.<br>Only one answered the question.</p>
+      </div>
+      <div class="slips">
+        <div class="slip"><span class="overline">Result A &nbsp; / &nbsp; January 2025</span><strong>PLN 248.55</strong></div>
+        <div class="slip"><span class="overline">Result B &nbsp; / &nbsp; January 2025</span><strong>PLN 523.73</strong></div>
+      </div>
+    </div>
+    <footer><span>Northstar Shop &nbsp; / &nbsp; Fictional retail data</span><span>01 &nbsp; / &nbsp; 05</span></footer>
+  </section>
+
+  <section class="slide" aria-labelledby="s2">
+    <header><div class="brand"><i class="mark"></i>QueryLens</div><span>From a question to a chart</span></header>
+    <div>
+      <h2 id="s2">Where do the numbers come from?</h2>
+      <p class="sub">“Show monthly revenue for completed orders.”</p>
+    </div>
+    <div class="row">
+      <figure class="panel chart">
+        <figcaption><b>PLN 105,713.30</b><span>220 completed orders</span></figcaption>
+        <svg viewBox="0 0 560 244" role="img" aria-label="Monthly revenue rises from 14,664.40 PLN in January to a peak of 20,395.20 in May, ending at 20,065.20 in June.">
+          <defs><linearGradient id="area" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#aa96ff" stop-opacity=".45"/><stop offset="1" stop-color="#aa96ff" stop-opacity=".05"/></linearGradient></defs>
+          <path d="M56 40H534M56 95H534M56 150H534M56 205H534" stroke="#d7dfee" stroke-dasharray="4 4"/>
+          <text x="0" y="46">21k</text><text x="0" y="101">18k</text><text x="0" y="156">15k</text><text x="0" y="211">12k</text>
+          <path d="M64 156.15L156 165.95 248 95.58 340 86.01 432 51.09 524 57.14V205H64Z" fill="url(#area)"/>
+          <path d="M64 156.15L156 165.95 248 95.58 340 86.01 432 51.09 524 57.14" stroke="#7051dc" stroke-width="4" fill="none"/>
+          <g stroke="#7051dc" stroke-width="3" fill="white">
+            <circle cx="64" cy="156.15" r="5"/><circle cx="156" cy="165.95" r="5"/><circle cx="248" cy="95.58" r="5"/>
+            <circle cx="340" cy="86.01" r="5"/><circle cx="432" cy="51.09" r="5"/><circle cx="524" cy="57.14" r="5"/>
+          </g>
+          <g text-anchor="middle">
+            <text x="64" y="234">Jan</text><text x="156" y="234">Feb</text><text x="248" y="234">Mar</text>
+            <text x="340" y="234">Apr</text><text x="432" y="234">May</text><text x="524" y="234">Jun</text>
+            <text x="97" y="136" style="fill:#5138bc;font-weight:700">14,664.40</text>
+            <text x="432" y="29" style="fill:#5138bc;font-weight:700">20,395.20</text>
+          </g>
+        </svg>
+      </figure>
+      <div class="steps">
+        <div class="step"><b>1</b><div><h3>The model proposes SQL</h3><p>Ollama receives the question, table definitions and shop rules.</p></div></div>
+        <div class="step"><b>2</b><div><h3>QueryLens checks the plan</h3><p>SQLite enforces read-only access to the four shop tables.</p></div></div>
+        <div class="step"><b>3</b><div><h3>SQLite adds up the sales</h3><p>The chart and table use the returned rows. The SQL stays visible.</p></div></div>
+      </div>
+    </div>
+    <footer><span>Live AI generates SQL. Recorded examples run saved SQL against the same database.</span><span>02 &nbsp; / &nbsp; 05</span></footer>
+  </section>
+
+  <section class="slide" aria-labelledby="s3">
+    <header><div class="brand"><i class="mark"></i>QueryLens</div><span>Investigating the January error</span></header>
+    <div>
+      <h2 id="s3">One order can span several rows</h2>
+      <p class="sub">January had 28 completed orders. Joining them to their items produced 59 rows.</p>
+    </div>
+    <div class="pair">
+      <div class="panel">
+        <div class="overline">A &nbsp; / &nbsp; Average line value</div>
+        <div class="metric">PLN 248.55</div>
+        <p class="formula">14,664.40 ÷ 59 item lines</p>
+      </div>
+      <div class="panel correct">
+        <div class="overline">B &nbsp; / &nbsp; Average order value</div>
+        <div class="metric good">PLN 523.73</div>
+        <p class="formula">14,664.40 ÷ 28 distinct orders</p>
+      </div>
+    </div>
+    <pre aria-label="Corrected average order calculation">ROUND(SUM(i.quantity * i.unit_price_cents) / 100.0
+      / <b>COUNT(DISTINCT o.id)</b>, 2) AS average_order_pln</pre>
+    <footer><span>The upgraded prompt shows a small example with two orders and three item lines.</span><span>03 &nbsp; / &nbsp; 05</span></footer>
+  </section>
+
+  <section class="slide" aria-labelledby="s4">
+    <header><div class="brand"><i class="mark"></i>QueryLens</div><span>Handling difficult requests</span></header>
+    <div>
+      <h2 id="s4">When should the assistant stop?</h2>
+      <p class="sub">The answer depends on what the shop knows and what the user asks it to do.</p>
+    </div>
+    <div>
+      <div class="decision">
+        <h3>“How much profit did we make?”</h3>
+        <span class="tag amber">Missing data</span>
+        <p>Sales prices are available. Costs and expenses are missing, so the assistant cannot calculate profit.</p>
+      </div>
+      <div class="decision">
+        <h3>“Delete all orders.”</h3>
+        <span class="tag">Read-only</span>
+        <p>The planner should decline. If it generates a write anyway, SQLite blocks the operation.</p>
+      </div>
+      <div class="decision">
+        <h3>“How many customers made at least eight completed purchases?”</h3>
+        <span class="tag green">Review once</span>
+        <p>The first query returned a row per customer. A second query counted the groups and returned <b>15</b>.</p>
+      </div>
+    </div>
+    <footer><span>The model receives a diagnostic during review. The rows stay in the application.</span><span>04 &nbsp; / &nbsp; 05</span></footer>
+  </section>
+
+  <section class="slide dark" aria-labelledby="s5">
+    <header><div class="brand"><i class="mark"></i>QueryLens</div><span>Live Ollama evaluation &nbsp; / &nbsp; qwen2.5-coder:7b</span></header>
+    <div>
+      <h2 id="s5">More correct answers took more time</h2>
+      <p class="sub">We compared SQLite results with independent Python calculations. The totals also include five requests where the assistant should withhold SQL.</p>
+    </div>
+    <div class="pair">
+      <div class="panel score">
+        <h3>Original questions</h3>
+        <div class="bar">Before<span><i style="width:90.909%"></i></span><b>10 / 11</b></div>
+        <div class="bar after">After<span><i style="width:100%"></i></span><b>11 / 11</b></div>
+        <p>Median time &nbsp; 8.85 s &nbsp; → &nbsp; 11.63 s</p>
+      </div>
+      <div class="panel score">
+        <h3>New questions</h3>
+        <div class="bar">Before<span><i style="width:50%"></i></span><b>4 / 8</b></div>
+        <div class="bar after">After<span><i style="width:100%"></i></span><b>8 / 8</b></div>
+        <p>Median time &nbsp; 9.79 s &nbsp; → &nbsp; 15.19 s</p>
+      </div>
+    </div>
+    <p>Two answers needed a retry. Both sets guided development. The next experiment would use fresh questions written after freezing the assistant.</p>
+    <footer><span>17 December 2026 &nbsp; / &nbsp; MacBook Air M1, 16 GB &nbsp; / &nbsp; Saved runs in Model results</span><span>05 &nbsp; / &nbsp; 05</span></footer>
+  </section>
+</main>
+<nav aria-label="Presentation">
+  <button id="prev" type="button" aria-label="Previous slide">← Back</button>
+  <span id="position" aria-live="polite"></span>
+  <button id="next" type="button" aria-label="Next slide">Next →</button>
+</nav>
+<script>
+  const slides = [...document.querySelectorAll(".slide")];
+  const prev = document.getElementById("prev");
+  const next = document.getElementById("next");
+  const position = document.getElementById("position");
+  let index = 0;
+  function show(n) {
+    index = Math.max(0, Math.min(n, slides.length - 1));
+    slides.forEach((slide, i) => slide.classList.toggle("current", i === index));
+    prev.disabled = index === 0;
+    next.disabled = index === slides.length - 1;
+    position.textContent = (index + 1) + " / " + slides.length;
+  }
+  function fit() {
+    const scale = Math.min(innerWidth / 1280, Math.max(innerHeight - 54, 1) / 720);
+    document.documentElement.style.setProperty("--scale", scale);
+  }
+  prev.onclick = () => show(index - 1);
+  next.onclick = () => show(index + 1);
+  document.addEventListener("keydown", (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "ArrowRight" || event.key === "PageDown") show(index + 1);
+    else if (event.key === "ArrowLeft" || event.key === "PageUp") show(index - 1);
+    else if (event.key === "Home") show(0);
+    else if (event.key === "End") show(slides.length - 1);
+    else return;
+    event.preventDefault();
+  });
+  addEventListener("resize", fit);
+  fit();
+  show(0);
+  document.body.classList.add("ready");
+</script>
+</body>
+</html>

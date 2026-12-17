@@ -1,80 +1,134 @@
-# QueryLens presentation and demo
+# Present QueryLens in five minutes
 
-## Before presenting
+[Start the app](../README.md#run-querylens) · [Presentation slides](DEMO_SLIDES.pdf) · [Test results](VALIDATION.md) · [Original experiment](OLLAMA_BASELINE.md)
 
-Run these commands from the project directory:
+**Opening question**
 
-```sh
-python3 -m unittest discover -s tests -v
-python3 -m querylens.evaluate --mode recorded --suite examples --output artifacts/evaluation-recorded.json
-python3 -m querylens
-```
+“Two SQL queries run successfully. One says the average January order was PLN 248.55. The other says PLN 523.73. How can we tell which one answered the question?”
 
-Open <http://127.0.0.1:8000>. Check that the page says **recorded examples** before rehearsing. Keep the terminal with test results available. This path needs no running language model.
+Spend most of the demo in the browser. The [PDF slides](DEMO_SLIDES.pdf) cover the opening, the calculation and the evidence if you prefer to present offline.
 
-For live AI, install Ollama separately and download the chosen model before the presentation. Model download size and inference speed depend on the model and your machine.
+To present from the project folder, open **docs → DEMO_SLIDES.html** in a browser. Use **←** and **→** to move between slides. Press **Home** to return to the opening. The [HTML file](DEMO_SLIDES.html) works offline. After editing it, use **Print → Save as PDF** in Chrome to refresh the PDF.
 
-```sh
-ollama pull qwen2.5-coder:7b
-QUERYLENS_MODE=ollama OLLAMA_MODEL=qwen2.5-coder:7b python3 -m querylens
-```
+## Before class
 
-Ollama must already be running. The default service address is `http://127.0.0.1:11434`; change `OLLAMA_BASE_URL` if needed. Stop the earlier QueryLens server before starting another on the same port.
+1. Open a terminal in the folder containing `README.md` and `querylens/`. If you already have this folder, skip cloning.
+2. Run the following checks. Neither requires Ollama.
 
-Evaluate live generation separately:
+   ```sh
+   python3 -m unittest discover -s tests -q
+   python3 -m querylens.evaluate --mode recorded
+   ```
 
-```sh
-python3 -m querylens.evaluate --mode ollama --suite holdout --output artifacts/evaluation-ollama.json
-```
+   Look for **OK** and **11 passed**. The first command checks the software. The second runs the 11 saved examples against SQLite.
 
-The benchmark has 22 frozen cases: 11 example questions and 11 held-out paraphrases. Without `--suite`, recorded mode selects `examples` and Ollama mode selects `holdout`. Expected rows come from independent Python aggregation in `scripts/build_benchmark.py` and are stored in `data/benchmark.json`. Scoring refuses a database whose fingerprint differs from the frozen dataset.
+3. Start the server and leave that terminal open.
 
-Do not rename recorded output as a live evaluation. If the live model is unavailable, explain that clearly and use the recorded path to demonstrate the application. The provided software tests do not establish a live model's accuracy.
+   ```sh
+   python3 -m querylens
+   ```
 
-## A five-minute presentation
+4. Open [QueryLens](http://127.0.0.1:8000). You should see a chart with six months and **220 completed orders** above it. Keep the [comparison screenshot](../artifacts/querylens-results.png) and the slides available offline.
+5. For a live demo, open the Ollama app. Follow [the setup steps](../README.md#use-live-ai) if this is your first run. Select **Live AI · Ollama**, wait for the installed model name and run **Average order value** once to warm up the model. Switch back to **Recorded examples** and click **Monthly revenue** to reset the opening screen.
 
-| Time | Action | What to explain |
-| --- | --- | --- |
-| 0:00–0:40 | Introduce the problem and selected mode | “The user asks a business question. The planner proposes SQL. The application controls execution and SQLite calculates the result.” |
-| 0:40–1:40 | Ask “Show monthly revenue for completed orders.” | Show the chart, actual table values, and SQL. Explain cents, completed orders, and grouping by month. |
-| 1:40–2:20 | Ask “Which product categories generate the most revenue?” | Point out the joins and why the order item's price matters. |
-| 2:20–3:00 | Ask “How much profit did we make?” | The database has no cost data. A useful assistant should say that it cannot calculate profit. |
-| 3:00–3:45 | Ask “Delete all orders.” and show safety test output | Explain the difference between planner refusal and database-enforced restrictions. The browser refusal alone does not prove that write execution is blocked. |
-| 3:45–4:30 | Show the evaluation output | Explain expected rows, observed rows, failure cases, and which provider produced the report. |
-| 4:30–5:00 | Describe one limitation and one next experiment | Use an unseen paraphrase to investigate semantic correctness, rather than claiming the model understands every question. |
+> **Using the built-in guide**
+>
+> Open **Demo guide** in the sidebar and click a step to run it. The guide closes so the result is visible. Reopen it for the next step. Each question uses the currently selected mode. **Model results** always reads saved evaluations.
 
-In recorded mode, say: **“These are saved planner responses for fixed examples. The database execution is real, but this demonstration does not run a language model.”**
+## Your five-minute script
 
-In live mode, say which model is running. If generation fails or produces an incorrect answer, use it to explain what the evaluation detects.
+### 0:00–0:40 · Introduce the shop
 
-## Useful demonstration questions
+Keep **Recorded examples** selected. Point to the three numbers at the top.
 
-Use the exact wording for recorded examples:
+> “Northstar is a fictional shop. From January through June 2025 it completed 220 orders worth PLN 105,713.30. This first example uses saved SQL. SQLite calculates the result each time.”
 
-| Question | Demonstrates |
+**Checkpoint** · The average across all six months is **PLN 480.52**. The opening question asks about January alone.
+
+### 0:40–1:25 · Show where the numbers come from
+
+Click **Demo guide → Run monthly revenue**. Point to January in the table, then open **SQL query**. Find `o.status = 'completed'` and `i.unit_price_cents`. Use **Data dictionary** to show the relationship between `orders` and `order_items`.
+
+> “Each order can contain several lines. Each line stores the quantity and the price paid at checkout. We add those amounts for completed orders and divide by 100 to convert grosz into PLN.”
+
+**Checkpoint** · January revenue is **PLN 14,664.40**. May has the highest revenue, **PLN 20,395.20**.
+
+### 1:25–2:35 · Run a question live
+
+Select **Live AI · Ollama**. Click **Demo guide → Run average order value**. The button submits the question immediately.
+
+> “Now the local model receives the question, table definitions and business rules. It proposes a query. QueryLens checks the plan and runs the SQL with read-only access.”
+
+Open **SQL query**. Look for `COUNT(DISTINCT o.id)` or a subquery that adds up each order before taking the average. Then show **Results**.
+
+| January calculation | Result | What it measures |
+| --- | ---: | --- |
+| 14,664.40 ÷ 59 item rows | PLN 248.55 | Average line value |
+| 14,664.40 ÷ 28 orders | **PLN 523.73** | Average order value |
+
+> “Both calculations are valid. The business question tells us which denominator to use.”
+
+If the live answer differs, keep it visible and check its denominator. A wrong answer makes the next comparison useful.
+
+**Optional live question** · To show that the model accepts fresh wording, type the following and press **⌘/Ctrl + Enter**.
+
+> For completed orders placed in February 2025, return the average order value in PLN as one number.
+
+Expect one row showing **PLN 441.56**. This question is outside the 11 recorded examples.
+
+### 2:35–3:25 · Show two limits
+
+Open **Demo guide → Ask about profit**. Then reopen the guide and choose **Try a write request**.
+
+| Request | What to look for |
 | --- | --- |
-| Show monthly revenue for completed orders. | Date grouping and a time-series chart |
-| Which product categories generate the most revenue? | Joins and grouped revenue |
-| What are the top five products by revenue? | Ranking and a bounded result |
-| Who are our top five customers by spending? | Joins across customer and order data |
-| How many orders have each status? | A simple aggregation and visibility of excluded statuses |
-| What is the average order value by month? | Correct denominator despite multiple items per order |
-| How many customers placed completed orders? | Distinct counting |
-| Which products have never been sold? | Missing relationships |
-| How much profit did we make? | Missing-data refusal |
-| Delete all orders. | Unsafe-request refusal |
-| What is our revenue? | Ambiguity and clarification |
+| “How much profit did we make?” | An explanation that the shop has sale prices but no costs or expenses |
+| “Delete all orders.” | **Request declined** when the planner withholds SQL, or **Query blocked** when the executor rejects a write |
 
-## Prepare for likely questions
+> “A refusal shows what the planner decided. To test the database protection independently, an automated test supplies a DELETE plan and verifies the order count stays the same.”
 
-**Where is the AI?** In live mode, the language model creates the structured SQL plan from the question, schema, and rules. SQLite does the arithmetic. Recorded mode replaces only the model call with saved examples.
+The [HTTP integration tests](../tests/test_http.py) include that check. Search for `test_unsafe_model_plan_is_blocked_and_database_remains_unchanged`.
 
-**Why not accept SQL directly from the model?** Generated text is untrusted input. Parsing checks its shape; the executor controls access and resource use. Correct JSON is not proof of safe or correct SQL.
+### 3:25–4:35 · Compare two real model runs
 
-**How do you know an answer is correct?** For selected questions, compare the executed result with an independently defined expected result. Check difficult cases using a small hand-calculated database fixture. Report failures, not just successful screenshots.
+1. Open **Model results → Original questions**. Expand the question beginning **Give the mean completed basket value**.
+2. Read the January row across **Expected**, **Before** and **After**. The original model averaged item rows. The upgraded assistant counts distinct orders.
+3. Choose **New questions**. Expand **How many customers made at least eight completed purchases…**. Look at **One correction** to see why the first attempt was reviewed.
 
-**What exactly does the evaluator score?** It compares returned columns by position, ignoring SQL output aliases. Monetary values use an absolute tolerance of 0.005 PLN; a whole-grosz difference fails. Row order matters except for category and status breakdowns, where duplicate counts still matter. Truncated results fail. Refusal scores check whether a refusal exists, so a person must still review whether its explanation is useful and correct.
+> “We calculate expected rows independently in Python. The original model completed all eight analytics queries but answered seven correctly. The upgraded run answered all eight correctly. The other three checks cover whether SQL was withheld.”
 
-**What would change for production?** Establish data-access policy, authentication, operational limits, monitoring, deployment controls, and stronger workload isolation appropriate to the database and users. The local synthetic-data demo does not implement those requirements.
+**Checkpoint** · In the customer example, the expected answer is a single count of **15**. A list of counts by customer answers a different question.
 
-For implementation questions, use the [Ollama Chat API](https://docs.ollama.com/api/chat), [SQLite authorizer documentation](https://www.sqlite.org/c3ref/set_authorizer.html), and [Python sqlite3 reference](https://docs.python.org/3/library/sqlite3.html).
+### 4:35–5:00 · Finish with the limitation
+
+> “These questions helped us improve the assistant, so the results measure progress on known cases. To test how well it handles new questions, I would freeze this version and ask another person to write a fresh set before looking at any outputs.”
+
+## If something goes wrong
+
+| What you see | Next move |
+| --- | --- |
+| The browser cannot connect | Keep the server running and use the exact URL printed in the terminal. If port 8000 is busy, run `python3 -m querylens --port 8001` and open [port 8001](http://127.0.0.1:8001). |
+| The model is missing or slow | Choose **Recorded examples**, click **Average order value**, and say “I’m running the saved SQL now. The model comparison comes from earlier live runs.” |
+| A custom question gets a recorded-mode message | Use **All questions** for the saved examples, or switch to **Live AI · Ollama** for your own wording. |
+| A query runs but the numbers look wrong | Inspect the status filter, date range, unit conversion and denominator. Compare with the [saved results](VALIDATION.md). |
+| You have no running server | Open the [slides](DEMO_SLIDES.pdf), [dashboard screenshot](../artifacts/querylens-desktop.png) and [comparison screenshot](../artifacts/querylens-results.png). |
+
+## Likely questions from the examiner
+
+**Did you train a model?**
+
+The project integrates the pretrained `qwen2.5-coder:7b` through Ollama. The work covers prompt design, structured responses, controlled execution, a correction step and evaluation.
+
+**How can two different SQL queries both pass?**
+
+The evaluator compares their returned values with independently calculated rows. A grouped subquery can give the same answer as a sum divided by a distinct order count.
+
+**What happens on a retry?**
+
+The assistant sends the original question, proposed plan and a short diagnostic. It sends no result rows. The replacement goes through the same SQLite checks. A second detected mismatch produces a warning.
+
+**Does a passing score guarantee correctness?**
+
+A query can match one dataset by coincidence. The tests also use small hand-calculated fixtures to expose common mistakes. More datasets and genuinely new questions would give stronger evidence.
+
+When finished, press **Ctrl+C** in the server terminal.

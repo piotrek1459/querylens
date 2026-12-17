@@ -1,11 +1,13 @@
 # Live Ollama baseline
 
-Run on **17 December 2026** with `qwen2.5-coder:7b` on the user's MacBook Air M1 with 16 GB RAM. This is the initial live baseline, before any changes prompted by inspecting its failure.
+Measured on **17 December 2026** with `qwen2.5-coder:7b` on a MacBook Air M1 with 16 GB RAM. This report preserves the initial run. See the [before and after comparison](VALIDATION.md) for the follow-up experiment.
 
 The [original JSON report](../artifacts/evaluation-ollama.json) contains every question, generated SQL query, expected and actual result, and observed latency. Its timestamp is `2026-12-17T10:49:36.984783+00:00`. The dataset fingerprint and temperature setting are recorded there.
 
+To try the same questions on the current version, save a new report and keep the baseline intact.
+
 ```sh
-python3 -m querylens.evaluate --mode ollama --suite holdout --output artifacts/evaluation-ollama.json
+python3 -m querylens.evaluate --mode ollama --suite holdout --output artifacts/my-holdout.json
 ```
 
 | Measure | Observed result |
@@ -17,13 +19,13 @@ python3 -m querylens.evaluate --mode ollama --suite holdout --output artifacts/e
 | Median end-to-end latency | 8.85 seconds |
 | 95th-percentile end-to-end latency | 25.83 seconds |
 
-These are results from one small benchmark run. The refusal checks establish that SQL was withheld; they do not automatically assess explanation quality. The latency includes planning and database execution, without separating model loading from generation. The first request took 25.83 seconds; the report does not establish how much of that was model loading. Model digest, Ollama version, and detailed runtime context configuration were not captured, which limits exact reproducibility.
+These results describe one small run. The refusal checks establish that SQL was withheld. Explanation quality needs a separate review. Latency includes planning and database execution. The first request took 25.83 seconds, including any time spent loading the model. The report lacks a model digest, Ollama version and detailed runtime configuration, which limits exact reproducibility.
 
-## Failed case: average order value
+## Why the average order value failed
 
-Question: “Give the mean completed basket value in PLN for every month, ordered from January to June.”
+> Give the mean completed basket value in PLN for every month, ordered from January to June.
 
-The model generated:
+The generated SQL runs successfully.
 
 ```sql
 SELECT strftime('%Y-%m', ordered_at) AS month,
@@ -35,16 +37,16 @@ GROUP BY month
 ORDER BY month
 ```
 
-The join produces one row per order item. Averaging those rows calculates average item-line value, rather than average whole-order value. The query executed successfully and still answered the wrong question.
+The join produces one row per order item. Averaging those rows answers a different question about item lines. An order with three lines contributes three observations.
 
-January has PLN 14,664.40 in completed revenue, 59 item rows, and 28 distinct completed orders:
+January has PLN 14,664.40 in completed revenue, 59 item rows and 28 distinct completed orders.
 
 | Calculation | January result |
 | --- | --- |
 | Revenue / item rows | PLN 248.55 — model result |
 | Revenue / distinct completed orders | PLN 523.73 — expected result |
 
-The correct monthly aggregate is:
+Counting distinct orders gives the requested monthly average.
 
 ```sql
 ROUND(
@@ -56,6 +58,6 @@ ROUND(
 
 The existing business rules already specify this denominator, so this failure demonstrates that a model can overlook an explicit rule. Output validation and read-only execution do not establish analytical correctness.
 
-## Next experiment
+## Follow-up experiment
 
-Preserve this report as the baseline. A future change can add a small order-versus-item example to the prompt, then compare its results with this run. Since the failed question has now been inspected, use fresh unseen questions to assess generalization. No prompt or model changes are included with this report.
+The upgraded prompt illustrates two baskets with three item lines. A new review step also checks certain requests for one value. In the [follow-up run](../artifacts/holdout-after.json), the model produced the correct monthly amounts on its first attempt. The failed question informed the upgrade, so the repeat is a regression check. An independent experiment would use new questions chosen after the design is frozen.
